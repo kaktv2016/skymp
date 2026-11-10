@@ -3,9 +3,9 @@
 ```json
 {
   "schema": 1,
-  "milestone": "launcher-v2-pilot-candidate-preparation",
+  "milestone": "launcher-v2-w03-provider-fixture",
   "revision": 1,
-  "approvedCommit": "58b773f0b8c25f4de5cec33e16f53015cf988cb1",
-  "status": "DEFERRED"
+  "approvedCommit": "b137906dda6d4d61509c35cedb21cfa274407e36",
+  "status": "APPROVED"
 }
 ```
