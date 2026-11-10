@@ -44,4 +44,10 @@ The owner accepted the 530/530 automated verification for revision 1 on 2026-11-
 
 **ACCEPTED for planning** on 2026-11-10 (Asia/Bangkok). Approved specification `2a26585b308764388d3a7b5f3d3766726d086bde`; committed approval `a0b92b9b08b48996cd5399da57551df19b3a0ce6`. Owner decisions and Change Requests W01-CR-01 through W01-CR-03 are in the [decision record](DECISIONS.md#launcher-v2-w01-revision-1). The scoped Restore Preflight automated acceptance supplies fixture evidence. The exact signed candidate, fresh content, native/client/server pairing and cold GUI/owner results remain open under their assigned evidence owners. The Context Manager closeout is indexed by `handoff-91241a0a5d84311b56370d7d4114b4e0e82aa5df`.
 
-The [W02 depot retention draft](milestones/launcher-v2-w02-depot-retention/SPEC.md) is the proposed next implementation. Its fixture scope removes the early raw-copy cleanup invocation and preserves the approved cleanup gates for later work. W02 awaits separate approval.
+## Launcher V2 W02 depot retention revision 1
+
+**AUTO_VERIFIED** on 2026-11-10 (Asia/Bangkok) for synthetic fixtures. Launcher `9470780384bad7de2957b0c5acc634d194b100c9` on `codex/launcher-v2-w02-depot-retention` retains raw files across Apply and final verification in `RuntimePreparation.prepare`. The guarded cleanup primitive and Restore Preflight retain their existing regression coverage. [Approved scope](milestones/launcher-v2-w02-depot-retention/SPEC.md)
+
+Focused RED lost all three raw depot identities in both scenarios. GREEN passed 36/36 and verified Ready, post-Apply version failure, exact service Restore, warm and staged reuse with zero acquisition or QR, and corrupt-byte refusal. Gates A and B passed, full Gate C passed 533/533, and Gate D verified the exact two-file diff and receipt hashes. Context Manager checkpoint `handoff-ba3e89c7b9e5c2f8bb8aab9fd9d6969ac9d54547` indexes the evidence and matching Launcher WIP and prior worktree fingerprints. The implementation and workflow commits are local.
+
+Cache quota and lifetime, operation ownership and cleanup authorization, Steam session provider, GUI Restore availability, signed candidate, native compatibility and real-player results remain separate work. [Acceptance matrix](ACCEPTANCE_MATRIX.md)
