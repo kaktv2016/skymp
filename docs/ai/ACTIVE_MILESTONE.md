@@ -3,9 +3,9 @@
 ```json
 {
   "schema": 1,
-  "milestone": "launcher-v2-w02-depot-retention",
+  "milestone": "launcher-v2-w02-cache-policy",
   "revision": 1,
-  "approvedCommit": "bac036c53055c755789d735bae1c8de7266d3a7f",
-  "status": "ACCEPTED"
+  "approvedCommit": "9b24f25dafb63c16dbcd90daa6f073fea6d46972",
+  "status": "APPROVED"
 }
 ```
