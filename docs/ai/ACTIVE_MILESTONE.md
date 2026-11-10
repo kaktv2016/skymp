@@ -3,9 +3,9 @@
 ```json
 {
   "schema": 1,
-  "milestone": "launcher-v2-pilot-restore-preflight",
+  "milestone": "launcher-v2-w01-pilot-decisions",
   "revision": 1,
-  "approvedCommit": "4265d30cbd6c6196eaf4b20a180e1cec33a4e902",
-  "status": "ACCEPTED"
+  "approvedCommit": "2a26585b308764388d3a7b5f3d3766726d086bde",
+  "status": "APPROVED"
 }
 ```
