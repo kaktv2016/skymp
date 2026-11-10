@@ -16,4 +16,4 @@ Keep the existing [project roadmap](../../ROADMAP.md) and dated reports as histo
 | Launcher V2 Restore Preflight | ACCEPTED for automated verification | 530/530 on synthetic fixtures. Live Restore, native and release evidence have separate gates. [State](PROJECT_STATE.md#launcher-v2-restore-preflight-revision-1) |
 | Launcher V2 W01 pilot decisions | ACCEPTED for planning | Use the [decision record](DECISIONS.md#launcher-v2-w01-revision-1) for open evidence and Change Requests. |
 | Launcher V2 W02 depot retention | ACCEPTED for automated verification | 533/533 on synthetic fixtures. [State](PROJECT_STATE.md#launcher-v2-w02-depot-retention-revision-1) |
-| Launcher V2 W02 cache policy | DRAFT, awaiting owner approval | [Review revision 1](milestones/launcher-v2-w02-cache-policy/SPEC.md) for offline quota, retention and ownership decisions. |
+| Launcher V2 W02 cache policy | AUTO_VERIFIED for offline fixtures | 42/42 focused, 575/575 full, with independent review and preservation. [State](PROJECT_STATE.md#launcher-v2-w02-cache-policy-revision-1) |

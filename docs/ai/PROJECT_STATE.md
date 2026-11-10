@@ -52,4 +52,8 @@ Focused RED lost all three raw depot identities in both scenarios. GREEN passed 
 
 The owner accepted W02 revision 1 for automated verification on 2026-11-10 (Asia/Bangkok). [Acceptance matrix](ACCEPTANCE_MATRIX.md)
 
-The [W02 cache policy draft](milestones/launcher-v2-w02-cache-policy/SPEC.md) is the proposed next fixture-only scope for quota, retention and operation ownership. Live cap/TTL, cache integration and cleanup authorization, Steam session provider, GUI Restore availability, signed candidate, native compatibility and real-player results remain separate work.
+## Launcher V2 W02 cache policy revision 1
+
+**AUTO_VERIFIED** on 2026-11-10 (Asia/Bangkok) for offline fixtures. Launcher `863854e6391f0c84fdd31397eeada4f1d2a4ebe2` on `codex/launcher-v2-w02-cache-policy` adds only the policy fixture. It covers per-volume growth admission, partial allocation and reservation reconciliation, review-only retention, and authenticated operation ownership for depots 489831, 489832 and 489833. Quota refusal grants zero reclaim and leaves Restore outside the admission decision. [Policy and candidate measurements](../launcher-v2/w02/CACHE_POLICY_FIXTURE.md) · [Approved acceptance](milestones/launcher-v2-w02-cache-policy/ACCEPTANCE.md)
+
+Repair RED reproduced six targeted failures. Integrated Gate B passed typecheck, diff checks and 42/42 focused tests. Gate C passed 575/575, and independent Gate D bound the repaired fixture hash to the committed blob. Original Launcher WIP and the three prior evidence worktrees matched intake. Context Manager checkpoint `handoff-d2bbe334480f47e02fe4de475d6a2fc2a9fd56b5` indexes the receipts. The fixed-clock fixture leaves a first reuse in the same tick as verification unrecorded, with no effect on expiry or protection. Live per-volume accounting, measurements and cap/TTL decisions remain open for candidate qualification.
