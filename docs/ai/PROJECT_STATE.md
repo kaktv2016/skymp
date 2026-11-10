@@ -65,3 +65,9 @@ The owner authorized advancing to P0 Candidate Intake. The W02 routing record is
 The owner approved the [read-only intake](milestones/launcher-v2-pilot-candidate-intake/SPEC.md) at `ec3b13af1a1a0e5193fcc268f8b64707bd9fc026`, recorded in `8162a7fd7685368923dde3e5c088fb80fb87f1aa`. Gate A passed on the clean Launcher comparison baseline `9470780384bad7de2957b0c5acc634d194b100c9`. The comparison includes Restore Preflight and Depot Retention, and the original Launcher WIP fingerprint matches the W02 record.
 
 **DEFERRED** while the owner-authorized [Candidate Preparation](milestones/launcher-v2-pilot-candidate-preparation/SPEC.md) supplies the sealed bundle. PI-A1 and PI-A4 have partial baseline evidence. Signed installer and rollback identities, fresh runtime/pack, native/client/server pairing and candidate review await the artifact set. Checkpoint `handoff-492a39a7757f3aac0479a623015b581660641fd6` indexes the partial receipt. [Required inputs and owner test card](../launcher-v2/P0_PILOT_READINESS.md)
+
+## Launcher V2 P0 Candidate Preparation revision 1
+
+The owner approved [private preparation](milestones/launcher-v2-pilot-candidate-preparation/SPEC.md) at `58b773f0b8c25f4de5cec33e16f53015cf988cb1`, recorded in `8c86677db5ceef54fd282ae902b6e0b51ec4eb73`. Clean baseline preflight and offline locked dependencies passed in the isolated Launcher worktree. Original WIP and four evidence worktrees match the prior records.
+
+**OWNER_PENDING** for designated release/signing and native/content owners, an approved public signer and private channel, artifact destination, candidate version and test window. The baseline Authenticode publisher list is empty. Checkpoint `handoff-0bc409ce01c7c76148d07c88fc980babcfbcdffe` records the partial Gate A and preparation prerequisites.
