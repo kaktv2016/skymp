@@ -8,3 +8,34 @@
 | 2026-11-09 | Keep test and log integrity separate from release provenance and actual Skyrim acceptance. Existing seals, deployment runbooks, and trust decisions still govern delivery. |
 
 See the [G2.4 technical decision](../../FROSTVEIL_G2_4_ARCHITECTURE_DECISION.md) and the dated release and owner reports for existing technical decisions.
+
+## Launcher V2 W01 revision 1
+
+Owner decision recorded on 2026-11-10 (Asia/Bangkok). The [approved specification](milestones/launcher-v2-w01-pilot-decisions/SPEC.md), [plan](milestones/launcher-v2-w01-pilot-decisions/EXECUTION_PLAN.md) and [acceptance criteria](milestones/launcher-v2-w01-pilot-decisions/ACCEPTANCE.md) are pinned at `2a26585b308764388d3a7b5f3d3766726d086bde`. This approval closes planning. The technical and owner evidence below is tracked separately.
+
+| Decision | Accepted boundary |
+|---|---|
+| ADR-001/005/007 — Storage and ownership | Use the explicitly selected Steam installation and a separate Launcher-managed recovery/cache store. Avoid an unnecessary full Skyrim copy. Set per-volume limits and an explicit lifecycle for raw acquisition, reusable staging and recovery when qualifying the pilot. Preserve referenced preimages and journals under quota pressure. Account for ownership and usage by root and volume. W00 verified zero reclaimable bytes in its surveyed scope. |
+| ADR-002 — Downgrade and QR | Prefer verified compatible files, staged bytes and reusable acquisitions. Use the pinned DepotDownloader path for missing signed content. Batch the three aligned manifests in one healthy helper session and keep fresh QR requests to a minimum. Never store Steam credentials. See W01-CR-01 for use of the Steam Client's existing session. |
+| ADR-004/005/007 — Recovery and depot cleanup | Automatic cleanup is a future capability for the three operation-owned raw depot sets. Require committed and fully verified destination files, no pending recovery and preserved Restore dependencies. Keep the approved `LOCAL_READY`, `OWNER_E2E_PASS` and separate cleanup-policy authorization gates. The first implementation candidate retains raw files until this boundary can be exercised. |
+| ADR-010 — Compatibility | Keep Windows x64, Steam English `1.6.1170.0`, SKSE `2.2.6` and the normal profile. Match signed client, native and server source/artifact identities with the correct ABI/protocol before player testing. Historical artifact identities are source evidence. |
+| ADR-003/004/010/011 — Security | Signed updates, exact integrity verification, transactional installation, authenticated journals and safe Restore, and verified client/native/server compatibility are mandatory gates. Preserve the explicit signed updater install boundary and reject stale or tampered inputs. |
+| Player workflow | Target Install Once → Automatic Updates → Play, with verified warm no-op and actionable consent only when needed. The approved updater keeps explicit authorization for installation. W01-CR-03 captures any change to that authorization. |
+| Regression safety | Preserve the original Launcher WIP, Steam installation, working game files, and Restore data. Check initial/final Launcher Git and file fingerprints, use inert fixtures for implementation, and keep live actions separately authorized. |
+
+### Change Requests
+
+| ID | Requested interpretation and impact | Disposition |
+|---|---|---|
+| W01-CR-01 | Use the already authenticated Steam Client session for missing depot acquisition. W01 permits the pinned DepotDownloader helper and treats Steam Console/session reuse as separate scope. Require an evidenced, supported session mechanism and cold GUI proof without credentials, token extraction, or persistence. | OPEN. Keep the approved helper, zero new QR for warm/staged reuse, and a bounded retry on authentication failure. |
+| W01-CR-02 | Enable live automatic deletion on successful install, verified files and no pending recovery alone. Those are required conditions. Removing `OWNER_E2E_PASS` or cleanup-policy approval would change W01-R4/P06. | OPEN for any relaxation. Preserve all existing gates and retain raw copies in the next fixture-only slice. |
+| W01-CR-03 | Install Launcher updates without explicit authorization, if intended by Automatic Updates. W01-R5 retains the explicit verified install step. Automatic check or preparation can follow existing trust and consent. | OPEN for unattended installation. Require separate trust, consent, active-process and rollback acceptance before changing it. |
+
+### Pilot evidence ownership
+
+| Accountable role | Open evidence and gate |
+|---|---|
+| Launcher release owner | Exact signed candidate source and NSIS hash, publisher and updater binding, fresh authenticated runtime/pack and verified expiry, payloads and load order. Bind receipts to the selected build. |
+| Native reviewer and SkyMP maintainer | Exact producing client/native commits, signed artifacts, SKSE/bootstrap and complete native/browser identities, ABI and matching server build/config/profile/endpoint. Supply the private authorized identity for the same candidate. |
+| Launcher engineer and QA | Implement and verify raw retention first. Then demonstrate cold GUI batching/QR, budget and lifecycle measurements, and separate operation-owned cleanup fixtures before any request to enable it. |
+| Owner | Authorize the isolated player run and record Play, join/reconnect, Restore and measured storage on the verified candidate. Cleanup policy and production release require separate decisions. |
