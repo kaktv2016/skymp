@@ -3,9 +3,9 @@
 ```json
 {
   "schema": 1,
-  "milestone": "launcher-v2-w01-pilot-decisions",
+  "milestone": "launcher-v2-w02-depot-retention",
   "revision": 1,
-  "approvedCommit": "2a26585b308764388d3a7b5f3d3766726d086bde",
-  "status": "ACCEPTED"
+  "approvedCommit": "bac036c53055c755789d735bae1c8de7266d3a7f",
+  "status": "APPROVED"
 }
 ```
