@@ -17,3 +17,4 @@ Keep the existing [project roadmap](../../ROADMAP.md) and dated reports as histo
 | Launcher V2 W01 pilot decisions | ACCEPTED for planning | Use the [decision record](DECISIONS.md#launcher-v2-w01-revision-1) for open evidence and Change Requests. |
 | Launcher V2 W02 depot retention | ACCEPTED for automated verification | 533/533 on synthetic fixtures. [State](PROJECT_STATE.md#launcher-v2-w02-depot-retention-revision-1) |
 | Launcher V2 W02 cache policy | AUTO_VERIFIED for offline fixtures | 42/42 focused, 575/575 full, with independent review and preservation. [State](PROJECT_STATE.md#launcher-v2-w02-cache-policy-revision-1) |
+| Launcher V2 W03 provider fixture | AUTO_VERIFIED for isolated fixtures. W03-A1 PARTIAL. | Gates A–D passed with 538/538 full regression. Resolve cold version ordering and qualify production IPC and Steam with the signed candidate. [State](PROJECT_STATE.md#launcher-v2-w03-provider-fixture-revision-1) |
