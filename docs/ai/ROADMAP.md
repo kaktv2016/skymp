@@ -15,4 +15,5 @@ Keep the existing [project roadmap](../../ROADMAP.md) and dated reports as histo
 | Real multiplayer | DEFERRED | Owner schedules a real multi-client acceptance milestone with isolated state. |
 | Launcher V2 Restore Preflight | ACCEPTED for automated verification | 530/530 on synthetic fixtures. Live Restore, native and release evidence have separate gates. [State](PROJECT_STATE.md#launcher-v2-restore-preflight-revision-1) |
 | Launcher V2 W01 pilot decisions | ACCEPTED for planning | Use the [decision record](DECISIONS.md#launcher-v2-w01-revision-1) for open evidence and Change Requests. |
-| Launcher V2 W02 depot retention | DRAFT, awaiting owner approval | [Review revision 1](milestones/launcher-v2-w02-depot-retention/SPEC.md) for fixture-only code work to prevent early raw cleanup in the pilot candidate. |
+| Launcher V2 W02 depot retention | ACCEPTED for automated verification | 533/533 on synthetic fixtures. [State](PROJECT_STATE.md#launcher-v2-w02-depot-retention-revision-1) |
+| Launcher V2 W02 cache policy | DRAFT, awaiting owner approval | [Review revision 1](milestones/launcher-v2-w02-cache-policy/SPEC.md) for offline quota, retention and ownership decisions. |

@@ -50,4 +50,6 @@ The owner accepted the 530/530 automated verification for revision 1 on 2026-11-
 
 Focused RED lost all three raw depot identities in both scenarios. GREEN passed 36/36 and verified Ready, post-Apply version failure, exact service Restore, warm and staged reuse with zero acquisition or QR, and corrupt-byte refusal. Gates A and B passed, full Gate C passed 533/533, and Gate D verified the exact two-file diff and receipt hashes. Context Manager checkpoint `handoff-ba3e89c7b9e5c2f8bb8aab9fd9d6969ac9d54547` indexes the evidence and matching Launcher WIP and prior worktree fingerprints. The implementation and workflow commits are local.
 
-Cache quota and lifetime, operation ownership and cleanup authorization, Steam session provider, GUI Restore availability, signed candidate, native compatibility and real-player results remain separate work. [Acceptance matrix](ACCEPTANCE_MATRIX.md)
+The owner accepted W02 revision 1 for automated verification on 2026-11-10 (Asia/Bangkok). [Acceptance matrix](ACCEPTANCE_MATRIX.md)
+
+The [W02 cache policy draft](milestones/launcher-v2-w02-cache-policy/SPEC.md) is the proposed next fixture-only scope for quota, retention and operation ownership. Live cap/TTL, cache integration and cleanup authorization, Steam session provider, GUI Restore availability, signed candidate, native compatibility and real-player results remain separate work.
