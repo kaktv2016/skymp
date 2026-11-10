@@ -59,3 +59,9 @@ The owner accepted W02 revision 1 for automated verification on 2026-11-10 (Asia
 Repair RED reproduced six targeted failures. Integrated Gate B passed typecheck, diff checks and 42/42 focused tests. Gate C passed 575/575, and independent Gate D bound the repaired fixture hash to the committed blob. Original Launcher WIP and the three prior evidence worktrees matched intake. Context Manager checkpoint `handoff-d2bbe334480f47e02fe4de475d6a2fc2a9fd56b5` indexes the receipts. The fixed-clock fixture leaves a first reuse in the same tick as verification unrecorded, with no effect on expiry or protection. Live per-volume accounting, measurements and cap/TTL decisions remain open for candidate qualification.
 
 The owner authorized advancing to P0 Candidate Intake. The W02 routing record is closed as `ACCEPTED` for the completed offline fixture scope. Its automated evidence and candidate qualification limits are recorded above.
+
+## Launcher V2 P0 Candidate Intake revision 1
+
+The owner approved the [read-only intake](milestones/launcher-v2-pilot-candidate-intake/SPEC.md) at `ec3b13af1a1a0e5193fcc268f8b64707bd9fc026`, recorded in `8162a7fd7685368923dde3e5c088fb80fb87f1aa`. Gate A passed on the clean Launcher comparison baseline `9470780384bad7de2957b0c5acc634d194b100c9`. The comparison includes Restore Preflight and Depot Retention, and the original Launcher WIP fingerprint matches the W02 record.
+
+**OWNER_PENDING** for the exact authorized private candidate paths. PI-A1 and PI-A4 have partial baseline evidence. Signed installer and rollback identities, fresh runtime/pack, native/client/server pairing and candidate review await the artifact set. Checkpoint `handoff-492a39a7757f3aac0479a623015b581660641fd6` indexes the partial receipt. [Required inputs and owner test card](../launcher-v2/P0_PILOT_READINESS.md)
