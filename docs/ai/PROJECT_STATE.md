@@ -90,6 +90,8 @@ The owner authorized routing to W04 revision 1. The W03 fixture keeps its automa
 
 ## Launcher V2 W04 trust qualification revision 1
 
+W04 routing is **DEFERRED** for the owner-approved [W05 recovery milestone](milestones/launcher-v2-w05-download-recovery/SPEC.md). W04 automated acceptance and candidate boundaries are retained below.
+
 **AUTO_VERIFIED** on isolated Launcher commit `8bdc3cddd638f127fc01c811898c81ca8e3bf598`. Owner approval `c9fa3711ffac3f30d92b7e40aad56381898c182f` pins [revision 1](milestones/launcher-v2-w04-trust-fixture/SPEC.md). Pack cache admission now follows signature, release identity, minimum version and durable ledger checks. Cache hits revalidate the signed release. Acquisition, activation and verification use the same admitted bundle for each attempt. A cancellation after durable admission supersedes the previous cache without publishing the cancelled entry. [Trust and evidence map](../launcher-v2/w04/TRUST_QUALIFICATION.md)
 
 Gate A passed with locked offline dependencies. The trust baseline passed 63/63. The exact integrated change passed focused Gate B 16/16, Gate C 554/554 and independent Gate D. The production build audit verified two distinct reviewed public key fingerprints and package file exclusion of the W04 test code. Original Launcher WIP, six prior worktrees and two inert inputs matched intake. Context Manager checkpoint `handoff-f869c7a4b9d47042e17e0fa4fdf5f82d27b114b1` indexes the receipts and failed baseline cases. The first Gate C invocation used the wrong wrapper path and exited before testing. The corrected wrapper ran the full suite once.
