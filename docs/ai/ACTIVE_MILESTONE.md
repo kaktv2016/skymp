@@ -3,9 +3,9 @@
 ```json
 {
   "schema": 1,
-  "milestone": "launcher-v2-w04-trust-fixture",
+  "milestone": "launcher-v2-w05-download-recovery",
   "revision": 1,
-  "approvedCommit": "c3bc0af5c78220a184766f63753bf4d5148fc211",
-  "status": "DEFERRED"
+  "approvedCommit": "ce192c1697749614355698d32641b4db22e0053e",
+  "status": "APPROVED"
 }
 ```
