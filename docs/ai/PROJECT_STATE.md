@@ -100,6 +100,8 @@ The fixture covers expiry during acquisition before installation starts. Whole-P
 
 ## Launcher V2 W05 signed package download recovery revision 1
 
+W05 routing is **DEFERRED** for the owner-approved [W07 pack compatibility milestone](milestones/launcher-v2-w07-pack-compatibility/SPEC.md). W05 automated acceptance and candidate boundaries are recorded below.
+
 **AUTO_VERIFIED for isolated fixtures** on Launcher `abe4ff076bffa3751567d9e2cc8a1f8bbcb00a60`. Owner approval `4935c565b04cf66583387a132c09788229ac1280` pins [revision 1](milestones/launcher-v2-w05-download-recovery/SPEC.md). A valid matching HTTP 416 can trigger one full restart within the existing attempt cap. Prefix authentication uses bounded reads, reset preserves an authenticated recovery state, and known corrupt cache conflicts are preserved with a recovery action.
 
 Gate A passed on the clean W04 parent. The exact integrated diff passed focused Gate B 71/71, full Gate C 578/578 including disposable NSIS update, and independent Gate D. Normal Play repair preserved corrupt cache and protected sentinels, wrote zero game or profile files on refusal, and repaired a missing fixture from verified cache. The original Launcher WIP, seven prior worktrees, two inert inputs and production public trust pins matched intake. Context Manager checkpoint `handoff-a92250f47cf406d6e117045372395057b631e3a0` indexes the receipts. [Download, repair and resource evidence](../launcher-v2/w05/DOWNLOAD_RECOVERY.md)
