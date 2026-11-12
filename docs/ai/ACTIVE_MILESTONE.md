@@ -3,9 +3,9 @@
 ```json
 {
   "schema": 1,
-  "milestone": "launcher-v2-w05-download-recovery",
+  "milestone": "launcher-v2-w07-pack-compatibility",
   "revision": 1,
-  "approvedCommit": "ce192c1697749614355698d32641b4db22e0053e",
-  "status": "DEFERRED"
+  "approvedCommit": "abeeba09753c7827211c2ce609b49c5a2d5aa600",
+  "status": "APPROVED"
 }
 ```
