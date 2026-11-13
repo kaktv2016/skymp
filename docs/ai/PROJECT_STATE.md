@@ -126,4 +126,10 @@ W08 routing is **DEFERRED** for the owner-approved [W09 recovery controls milest
 
 Gate A passed on W07. Gate B passed 260/260, Gate C passed 621/621 including disposable NSIS, and independent Gate D passed. The first Gate C run isolated an NSIS handoff failure that passed on the same commit with a shorter disposable TEMP path. Original WIP, nine prior worktrees, two inert inputs and the public production trust pins matched intake. Context Manager checkpoint `handoff-e4353bca139c088d0f5a21a7a4061d93655f7b4c` indexes both Gate C runs, review and supplemental probes. [Whole-Play recovery evidence](../launcher-v2/w08/WHOLE_PLAY_RECOVERY.md)
 
-[W09 revision 1 draft](milestones/launcher-v2-w09-recovery-controls/SPEC.md) addresses Restore availability and actionable state on the selected target after restart. Candidate-scale cold recovery, fresh signed graphics/runtime/profile and matching native and server evidence remain open.
+## Launcher V2 W09 recovery controls revision 1
+
+**AUTO_VERIFIED for isolated fixtures** on Launcher `3d1bf013981ec728810f6263207874f3da37fda4`. Owner approval `ae64a28a4dcef9ee8fb6317bca6112475dd4a0be` pins [revision 1](milestones/launcher-v2-w09-recovery-controls/SPEC.md) to `9bee20425f9ca3c16cb39043a802b2e1d838080e`. Restore follows the authenticated selected installation after restart and while Verify is stalled or unavailable. W08 recovery checks still govern Restore. [Recovery controls and evidence](../launcher-v2/w09/RECOVERY_CONTROLS.md)
+
+Gate A passed on the W08 parent. Gate B passed three registry tests and 16 Electron scenarios. Gate C passed 624/624 including disposable NSIS. Independent Gate D verified the exact source and receipt hashes. Original WIP, ten prior worktrees, two inert inputs and the reviewed production public trust pins matched intake. Context Manager checkpoint `handoff-37e81ecce6b5f9612d1f0ae90eb445d6ed9fc47c` indexes the gate receipts and the original NSIS failure.
+
+W14 and the owner handoff remain blocked on the approved signer and private updater route, fresh signed runtime and pack inputs, and the matching normal-player 7777 artifacts. Candidate-scale recovery and the owner Play, join and reconnect checks remain open. [P0 pilot readiness](../launcher-v2/P0_PILOT_READINESS.md)
