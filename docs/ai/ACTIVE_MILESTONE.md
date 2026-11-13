@@ -3,9 +3,9 @@
 ```json
 {
   "schema": 1,
-  "milestone": "launcher-v2-w09-recovery-controls",
+  "milestone": "launcher-v2-w03-admission",
   "revision": 1,
-  "approvedCommit": "9bee20425f9ca3c16cb39043a802b2e1d838080e",
-  "status": "DEFERRED"
+  "approvedCommit": "1117ff3008466d98547cda481665b7dd7fc66a86",
+  "status": "APPROVED"
 }
 ```
