@@ -120,6 +120,8 @@ W08 addresses recovery across the earlier runtime, graphics and client writers a
 
 ## Launcher V2 W08 whole-Play recovery revision 1
 
+W08 routing is **DEFERRED** for the owner-approved [W09 recovery controls milestone](milestones/launcher-v2-w09-recovery-controls/SPEC.md). W08 automated acceptance remains recorded below.
+
 **AUTO_VERIFIED for isolated fixtures** on Launcher `aa80cba236b4be98c138ac9e006c531b92e19907`. Owner approval `f287a58d9e19ce79f379fbe57c2529032d4fa443` pins [revision 1](milestones/launcher-v2-w08-whole-play-recovery/SPEC.md) to `b296d57f93bd5e87d1885ac8d31f0053bfffc2c6`. Normal Play now stages the authorized writers under one authenticated journal, preserves preferences and exact signed profile bytes, and publishes Ready after final verification. Restore authenticates the entire recovery scope and works offline after restart.
 
 Gate A passed on W07. Gate B passed 260/260, Gate C passed 621/621 including disposable NSIS, and independent Gate D passed. The first Gate C run isolated an NSIS handoff failure that passed on the same commit with a shorter disposable TEMP path. Original WIP, nine prior worktrees, two inert inputs and the public production trust pins matched intake. Context Manager checkpoint `handoff-e4353bca139c088d0f5a21a7a4061d93655f7b4c` indexes both Gate C runs, review and supplemental probes. [Whole-Play recovery evidence](../launcher-v2/w08/WHOLE_PLAY_RECOVERY.md)
