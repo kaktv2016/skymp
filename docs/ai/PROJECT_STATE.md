@@ -117,3 +117,11 @@ W07 routing is **DEFERRED** for the owner-approved [W08 whole-Play recovery mile
 Gate A passed on W05. The exact integrated commit passed Gate B 151/151, Gate C 585/585 including the disposable NSIS update, independent Gate D, and two supplemental fixture checks. The original Launcher WIP, eight prior worktrees, two inert inputs and both production public trust pins matched intake. Context Manager checkpoint `handoff-bc5e53340be74ef2494502730281818a96fa5f36` indexes the raw receipts. [Pack compatibility and evidence](../launcher-v2/w07/PACK_COMPATIBILITY.md)
 
 W08 addresses recovery across the earlier runtime, graphics and client writers and the pack phase. Signed candidate qualification still requires the exact runtime and pack, profile byte hashes, native full-index enumeration with per-slot file identity and CRC32, and the matching normal-player 7777 server. [Acceptance matrix](ACCEPTANCE_MATRIX.md)
+
+## Launcher V2 W08 whole-Play recovery revision 1
+
+**AUTO_VERIFIED for isolated fixtures** on Launcher `aa80cba236b4be98c138ac9e006c531b92e19907`. Owner approval `f287a58d9e19ce79f379fbe57c2529032d4fa443` pins [revision 1](milestones/launcher-v2-w08-whole-play-recovery/SPEC.md) to `b296d57f93bd5e87d1885ac8d31f0053bfffc2c6`. Normal Play now stages the authorized writers under one authenticated journal, preserves preferences and exact signed profile bytes, and publishes Ready after final verification. Restore authenticates the entire recovery scope and works offline after restart.
+
+Gate A passed on W07. Gate B passed 260/260, Gate C passed 621/621 including disposable NSIS, and independent Gate D passed. The first Gate C run isolated an NSIS handoff failure that passed on the same commit with a shorter disposable TEMP path. Original WIP, nine prior worktrees, two inert inputs and the public production trust pins matched intake. Context Manager checkpoint `handoff-e4353bca139c088d0f5a21a7a4061d93655f7b4c` indexes both Gate C runs, review and supplemental probes. [Whole-Play recovery evidence](../launcher-v2/w08/WHOLE_PLAY_RECOVERY.md)
+
+[W09 revision 1 draft](milestones/launcher-v2-w09-recovery-controls/SPEC.md) addresses Restore availability and actionable state on the selected target after restart. Candidate-scale cold recovery, fresh signed graphics/runtime/profile and matching native and server evidence remain open.
