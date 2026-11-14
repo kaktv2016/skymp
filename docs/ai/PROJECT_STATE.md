@@ -168,3 +168,7 @@ Launcher development branch `codex/launcher-v2-w12-update-handoff` carries these
 Gate C at clean Launcher `c63ffc35dc4e7e14518c1fdb9cdb5f24b64a9ba7` passed 691 tests including the disposable Windows NSIS upgrade, with one separately passed required-policy fixture. The first run used a temporary directory name refused by the fixture; the exact clean run used an isolated `Temp` directory. Independent review verified the four offline work packages and re-reviewed the W12 repair. The workflow contract also passed.
 
 The original Launcher HEAD, branch, index and all five WIP file hashes match the earlier preservation receipt. The Context Manager workstream `launcher-v2-roadmap-offline-execution` indexes the private evidence. [Pilot resume and owner card](../launcher-v2/P0_PILOT_READINESS.md#resume-order)
+
+### W14 byte intake preflight
+
+The [byte intake verifier](../../scripts/ai/verify-w14-intake-bytes.ps1) reads the candidate index and five bounded local artifacts. It checks an externally supplied index SHA-256 when available, verifies installer lengths and hashes and checks the envelope hashes before trust qualification. The approved intake directory returned `BLOCKED` with no sealed index. Qualification remains `NOT_RUN`. [Operator usage](../launcher-v2/P0_PILOT_READINESS.md#offline-byte-intake)

@@ -36,6 +36,16 @@ The W02 comparison build `eb67090` expects the public `kaktv2016/frostveil-launc
 
 The Release Owner can identify the approved Authenticode signer and public publisher, the approved private updater route and immutable metadata authority, and the authorized operator or artifact source for the fresh signed runtime, pack and normal-player pairing. Technical preparation binds the actual installer and rollback lengths and digests, updater envelope, runtime and pack identities, volume policy and test window to a single candidate index. Existing `0.1.30` local packaging and public release receipts remain historical references. Determine the exact pilot version from the sealed candidate.
 
+### Offline byte intake
+
+From the SkyMP root, run the byte verifier on the approved private directory that contains `candidate-index.json`. Supply the SHA-256 confirmed separately by the Release Owner when available.
+
+```powershell
+pwsh -NoProfile -File scripts/ai/verify-w14-intake-bytes.ps1 -IntakeRoot <approved-absolute-path> -ExpectedIndexSha256 <confirmed-sha256>
+```
+
+Use classification `SEALED_CANDIDATE` and the candidate identity fields from the intake template. For this check, use local relative references with forward slashes for the installer, rollback installer and three envelopes. Immutable remote references can be staged to an approved private intake directory by the authorized operator. The verifier reports matching lengths and hashes against the supplied index. W14 still requires independent signer, envelope, origin, scope and installed-byte verification. A `BYTES_MATCH` result establishes only byte agreement within that local intake.
+
 ## Resume order
 
 1. The Release Owner provides the approved signer and updater route identifiers and the source for fresh signed content and matching normal-player artifacts. Record the relevant public key identifiers and expected release metadata format.
