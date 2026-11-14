@@ -172,3 +172,5 @@ The original Launcher HEAD, branch, index and all five WIP file hashes match the
 ### W14 byte intake preflight
 
 The [byte intake verifier](../../scripts/ai/verify-w14-intake-bytes.ps1) reads the candidate index and five bounded local artifacts. It checks an externally supplied index SHA-256 when available, verifies installer lengths and hashes and checks the envelope hashes before trust qualification. The approved intake directory returned `BLOCKED` with no sealed index. Qualification remains `NOT_RUN`. [Operator usage](../launcher-v2/P0_PILOT_READINESS.md#offline-byte-intake)
+
+The same helper can check the current and prior installer for embedded Authenticode, approved publisher and timestamp certificate when the Release Owner supplies both publisher subjects and an independently confirmed index hash. Positive and negative controls use a public signed tool binary and inert test files. Candidate trust and publisher approval remain pending.

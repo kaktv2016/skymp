@@ -88,7 +88,63 @@ try {
     } finally {
         [IO.Directory]::Delete($junctionPath)
     }
-    'W14 intake byte fixtures passed (11 checks)'
+    $artifacts.updater.signedEnvelopeRef = 'updater.fixture'
+    $signedFixture = Join-Path $PSHOME 'pwsh.exe'
+    $signature = Get-AuthenticodeSignature -LiteralPath $signedFixture
+    if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode' -or !$signature.TimeStamperCertificate) {
+        throw 'The read-only PowerShell signed positive-control binary is unavailable'
+    }
+    foreach ($role in 'installer','rollbackInstaller') {
+        $path = Join-Path $root "$role.exe"
+        if ($role -eq 'installer') {
+            [IO.File]::Copy($signedFixture, $path)
+        } else {
+            [IO.File]::WriteAllText($path, 'Unsigned negative control')
+        }
+        $artifacts[$role].ref = "$role.exe"
+        $artifacts[$role].bytes = (Get-Item -LiteralPath $path).Length
+        $artifacts[$role].sha256 = (Get-FileHash -LiteralPath $path).Hash
+        $artifacts[$role].sha512 = (Get-FileHash -LiteralPath $path -Algorithm SHA512).Hash
+    }
+    Invoke-Fixture 'BYTES_MATCH' ''
+    $digest = (Get-FileHash -LiteralPath $indexPath).Hash
+    $trustedParams = @{
+        IntakeRoot = $root
+        ExpectedIndexSha256 = $digest
+        ExpectedInstallerPublisher = $signature.SignerCertificate.Subject
+        ExpectedRollbackPublisher = $signature.SignerCertificate.Subject
+    }
+    $trust = & $verifier @trustedParams | ConvertFrom-Json
+    if ($trust.status -cne 'BLOCKED' -or $trust.qualification -cne 'NOT_RUN' -or
+        $trust.authenticode.status -cne 'BLOCKED' -or
+        $trust.authenticode.installers[0].status -cne 'MATCH' -or
+        $trust.authenticode.installers[1].status -cne 'WINDOWS_TRUST_REFUSED') {
+        throw "Expected signed installer match and unsigned rollback refusal. Observed $($trust.authenticode | ConvertTo-Json -Depth 4 -Compress)"
+    }
+    $trustedParams.ExpectedInstallerPublisher = 'Fixture wrong publisher'
+    $trust = & $verifier @trustedParams | ConvertFrom-Json
+    if ($trust.authenticode.installers[0].status -cne 'PUBLISHER_MISMATCH') {
+        throw 'Expected publisher mismatch'
+    }
+    $trustedParams.ExpectedInstallerPublisher = $signature.SignerCertificate.Subject
+    $rollbackPath = Join-Path $root 'rollbackInstaller.exe'
+    [IO.File]::Copy($signedFixture, $rollbackPath, $true)
+    $artifacts.rollbackInstaller.bytes = (Get-Item -LiteralPath $rollbackPath).Length
+    $artifacts.rollbackInstaller.sha256 = (Get-FileHash -LiteralPath $rollbackPath).Hash
+    $artifacts.rollbackInstaller.sha512 = (Get-FileHash -LiteralPath $rollbackPath -Algorithm SHA512).Hash
+    Invoke-Fixture 'BYTES_MATCH' ''
+    $trustedParams.ExpectedIndexSha256 = (Get-FileHash -LiteralPath $indexPath).Hash
+    $trust = & $verifier @trustedParams | ConvertFrom-Json
+    if ($trust.status -cne 'BYTES_AND_INSTALLER_SIGNATURES_MATCH' -or
+        $trust.authenticode.status -cne 'MATCH' -or $trust.qualification -cne 'NOT_RUN') {
+        throw 'Expected both installed-file signature controls to match'
+    }
+    $trustedParams.Remove('ExpectedRollbackPublisher')
+    $trust = & $verifier @trustedParams | ConvertFrom-Json
+    if ($trust.status -cne 'BLOCKED' -or $trust.authenticode.status -cne 'BLOCKED' -or $trust.artifacts.Count) {
+        throw 'Expected refusal before reads for an incomplete publisher pin set'
+    }
+    'W14 intake fixtures passed (17 checks)'
 } finally {
     $target = [IO.Path]::GetFullPath($fixture)
     if ([IO.Path]::GetDirectoryName($target) -eq [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\','/')) {

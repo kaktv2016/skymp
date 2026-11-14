@@ -46,6 +46,8 @@ pwsh -NoProfile -File scripts/ai/verify-w14-intake-bytes.ps1 -IntakeRoot <approv
 
 Use classification `SEALED_CANDIDATE` and the candidate identity fields from the intake template. For this check, use local relative references with forward slashes for the installer, rollback installer and three envelopes. Immutable remote references can be staged to an approved private intake directory by the authorized operator. The verifier reports matching lengths and hashes against the supplied index. W14 still requires independent signer, envelope, origin, scope and installed-byte verification. A `BYTES_MATCH` result establishes only byte agreement within that local intake.
 
+To check both Windows installers, supply `-ExpectedInstallerPublisher` and `-ExpectedRollbackPublisher` together with the independently confirmed index hash. Use the exact Windows certificate subjects approved for each artifact. The helper checks Windows trust, an embedded Authenticode signature, the corresponding publisher subject and a timestamp certificate. Keep the full timestamp and provenance evidence for W14 A1. A matching result does not verify the Ed25519 envelopes, updater route, installed bytes or owner readiness.
+
 ## Resume order
 
 1. The Release Owner provides the approved signer and updater route identifiers and the source for fresh signed content and matching normal-player artifacts. Record the relevant public key identifiers and expected release metadata format.

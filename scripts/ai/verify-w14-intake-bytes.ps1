@@ -1,8 +1,10 @@
-# Byte verification only. Trust, provenance and W14 qualification are separate gates.
+# Local byte and optional Authenticode checks. W14 qualification is a separate gate.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$IntakeRoot,
-    [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$ExpectedIndexSha256
+    [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$ExpectedIndexSha256,
+    [ValidateNotNullOrEmpty()][string]$ExpectedInstallerPublisher,
+    [ValidateNotNullOrEmpty()][string]$ExpectedRollbackPublisher
 )
 $ErrorActionPreference = 'Stop'
 
@@ -29,7 +31,7 @@ function Resolve-IntakeFile([string]$Reference) {
     $path
 }
 
-function Assert-VerifiedBytes([string]$Path, [string]$Role, [bool]$Installer, $Evidence) {
+function Assert-VerifiedBytes([string]$Path, [string]$Role, [bool]$Installer, $Evidence, [string]$Publisher) {
     $expectedHash = if ($role -ceq 'updater') { $Evidence.envelopeSha256 } else { $Evidence.sha256 }
     if ($expectedHash -isnot [string] -or $expectedHash -notmatch '^[a-f0-9]{64}$') {
         throw 'Missing SHA-256'
@@ -52,6 +54,21 @@ function Assert-VerifiedBytes([string]$Path, [string]$Role, [bool]$Installer, $E
                 $Evidence.sha512 -cne [Convert]::ToBase64String($hash512)
             )) { throw 'SHA-512 mismatch' }
         }
+        if ($Publisher) {
+            try {
+                $signature = Get-AuthenticodeSignature -LiteralPath $Path -ErrorAction Stop
+                $status = if ($signature.Status -eq 'NotSigned') { 'NOT_SIGNED' }
+                    elseif ($signature.Status -ne 'Valid') { 'WINDOWS_TRUST_REFUSED' }
+                    elseif ($signature.SignatureType -ne 'Authenticode') { 'EMBEDDED_SIGNATURE_REQUIRED' }
+                    elseif ($null -eq $signature.SignerCertificate -or
+                        $signature.SignerCertificate.Subject -cne $Publisher) { 'PUBLISHER_MISMATCH' }
+                    elseif ($null -eq $signature.TimeStamperCertificate) { 'TIMESTAMP_REQUIRED' }
+                    else { 'MATCH' }
+            } catch {
+                $status = 'WINDOWS_TRUST_UNAVAILABLE'
+            }
+            $status
+        }
     } finally {
         $stream.Dispose()
     }
@@ -71,6 +88,18 @@ $report = [ordered]@{
     expectedIndexSha256Matched = $null
     reason = $null
     artifacts = @()
+    authenticode = [ordered]@{status = 'NOT_RUN'; installers = @()}
+}
+$verifySignatures = $PSBoundParameters.ContainsKey('ExpectedInstallerPublisher') -or
+    $PSBoundParameters.ContainsKey('ExpectedRollbackPublisher')
+if ($verifySignatures -and (
+    !$ExpectedIndexSha256 -or [string]::IsNullOrWhiteSpace($ExpectedInstallerPublisher) -or
+    [string]::IsNullOrWhiteSpace($ExpectedRollbackPublisher)
+)) {
+    $report.authenticode.status = 'BLOCKED'
+    $report.reason = 'Authenticode checks require an independently confirmed index hash and publisher pins for both installers'
+    $report | ConvertTo-Json -Depth 5
+    return
 }
 try {
     $indexPath = Resolve-IntakeFile 'candidate-index.json'
@@ -107,18 +136,25 @@ try {
 }
 
 $usedPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+$trust = [Collections.Generic.List[object]]::new()
 $report.artifacts = @(foreach ($role in 'installer','rollbackInstaller','updater','runtime','pack') {
     $result = [ordered]@{role = $role; status = 'UNVERIFIED'}
+    $installer = $role -in 'installer','rollbackInstaller'
+    $signatureStatus = 'BYTES_UNVERIFIED'
     try {
-        $installer = $role -in 'installer','rollbackInstaller'
         $evidence = $index.artifacts[$role]
         $reference = if ($installer) { $evidence.ref } else { $evidence.signedEnvelopeRef }
         $path = Resolve-IntakeFile $reference
         if (!$usedPaths.Add($path)) { throw 'Repeated intake path' }
-        Assert-VerifiedBytes $path $role $installer $evidence
+        $publisher = if ($role -ceq 'installer') { $ExpectedInstallerPublisher }
+            elseif ($role -ceq 'rollbackInstaller') { $ExpectedRollbackPublisher }
+        $signatureStatus = Assert-VerifiedBytes $path $role $installer $evidence $publisher
         $result.status = 'MATCH'
     } catch {
         $result.status = 'MISSING_UNSAFE_OR_MISMATCHED'
+    }
+    if ($verifySignatures -and $installer) {
+        $trust.Add([ordered]@{role = $role; status = $signatureStatus})
     }
     $result
 })
@@ -126,5 +162,16 @@ if (@($report.artifacts | Where-Object status -CNE 'MATCH').Count -eq 0) {
     $report.status = 'BYTES_MATCH'
 } else {
     $report.reason = 'One or more required local artifact byte checks failed'
+}
+if ($verifySignatures) {
+    $report.authenticode.installers = $trust.ToArray()
+    if (@($trust | Where-Object status -CNE 'MATCH').Count) {
+        $report.authenticode.status = 'BLOCKED'
+        if (!$report.reason) { $report.reason = 'An installer Authenticode check failed' }
+        $report.status = 'BLOCKED'
+    } else {
+        $report.authenticode.status = 'MATCH'
+        if ($report.status -ceq 'BYTES_MATCH') { $report.status = 'BYTES_AND_INSTALLER_SIGNATURES_MATCH' }
+    }
 }
 $report | ConvertTo-Json -Depth 5
