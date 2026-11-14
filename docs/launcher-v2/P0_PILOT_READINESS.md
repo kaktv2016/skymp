@@ -14,6 +14,8 @@
 
 P0 Stable has separate approval and evidence for W06 live cleanup, W10 staged release and promotion, W11 opt-in migration, W12 self-update hardening and W15 rollout. P1 includes the full storage dashboard and W13 delta benchmark.
 
+The [release and recovery runbook](RELEASE_RUNBOOK.md) records the evidence and stop conditions for staging, renewal and rollout. [Storage planning](STORAGE_PLANNING.md) records the dry-run and read-only dashboard boundaries. Use the W14 comparison baseline for intake. If a later Launcher source is selected for the candidate, show its ancestry and reverify the changed behavior on the exact build.
+
 ## Candidate intake package
 
 Supply an exact approved private artifact directory or immutable artifact references, with a manifest that binds the following components to one candidate ID. Use receipts and public trust identifiers. Keep account material, private keys, QR contents, credentials and private endpoint details out of the manifest and Git.
@@ -33,6 +35,12 @@ The historical Launcher `0.1.30` source and W00 runtime/SKSE/SkyMP hashes help r
 The W02 comparison build `eb67090` expects the public `kaktv2016/frostveil-launcher` GitHub Releases source. Its packaged bootstrap requires `app-update.yml` to declare that public repository, and its alternate loopback transport is part of the disposable-test mode. The production release workflow ends in publication. A private artifact drop can serve intake but the sealed candidate still needs an approved updater route with verified runtime compatibility. Scope any necessary source or packaging change for owner approval before building the signed candidate.
 
 The Release Owner can identify the approved Authenticode signer and public publisher, the approved private updater route and immutable metadata authority, and the authorized operator or artifact source for the fresh signed runtime, pack and normal-player pairing. Technical preparation binds the actual installer and rollback lengths and digests, updater envelope, runtime and pack identities, volume policy and test window to a single candidate index. Existing `0.1.30` local packaging and public release receipts remain historical references. Determine the exact pilot version from the sealed candidate.
+
+## Resume order
+
+1. The Release Owner provides the approved signer and updater route identifiers and the source for fresh signed content and matching normal-player artifacts. Record the relevant public key identifiers and expected release metadata format.
+2. Launcher engineering verifies route compatibility, intake and exact source. The Release Owner authorizes isolated cold calibration or measured provisional bounds for the compiled policy. Prepare or receive the signed candidate and rollback pair from the authorized signing workflow.
+3. Run W14 A1–A5 against that candidate. Capture the installed bytes, volumes, recovery and the authorized native operator's receipt. Issue the versioned owner test card after the machine gates and target confirmation.
 
 ## Owner test card draft
 

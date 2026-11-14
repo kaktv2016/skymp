@@ -149,3 +149,22 @@ W03-A1 still needs exact signed-candidate Steam and cold-runtime proof under W14
 Exact Gates A, B, C, and independent D passed for code and disposable fixtures. Gate C passed 678 tests including Windows NSIS. The candidate-only scenario ran separately through an ASAR fixture. Six ASAR policy variants refused new acquisition and preserved verified reuse and offline Restore. The first Gate C run on an earlier isolated commit lacked two sibling inert fixtures. The isolated run passed after both fixture hashes were matched and the files were supplied.
 
 The pre-W02 W03 closeout receipt matches the original Launcher HEAD, branch, Git index SHA-256, status and SHA-256 for all five dirty files. Eleven earlier worktree snapshots and the W03 baseline also match. The Context Manager checkpoint `handoff-9be48b25c499edae16977ebc414044b30fc68dfd` indexes the receipts and updated calibration worksheet. Exact candidate storage peaks, approved measured policy, signed release inputs, native pairing and owner testing remain W14 dependencies. [P0 Pilot readiness](../launcher-v2/P0_PILOT_READINESS.md)
+
+## Launcher V2 roadmap work after W02
+
+The owner authorized execution within Draft 1.1 without a new confirmation per development step. Intake matched the referenced source document to the W00 SHA-256 and validated P0 checkpoint revision 69. W14 retains its exact comparison and qualification rules. The Release Owner confirmed the absence of a signed candidate and approved private route. Current private intake contains a draft index and historical evidence. No approved Authenticode signer, fresh signed cohort or normal-player 7777 pairing was established.
+
+Launcher development branch `codex/launcher-v2-w12-update-handoff` carries these bounded changes over W02:
+
+| Workstream | Offline result | Remaining acceptance |
+|---|---|---|
+| W06 | `efa96c5` adds test-only eligibility evaluation and cases for ownership, selected roots, committed destination, Restore, writer and policy gates. | Real W02/W08 authority binding, cleanup policy, owner acceptance and isolated cleanup proof. |
+| W10 | `4e97fa3` verifies release metadata's pinned filename, length and SHA-512 against local bytes. Seven focused cases and one generated unsigned Windows x64 NSIS fixture passed. | Signed staged artifact, immutable promotion and rollback receipts. |
+| W12 | `a157132` and `c63ffc3` recheck the game after full handoff verification, check the handoff identity after the probe and retain retry on refusal. The operating system does not make the probe and launch atomic. | W10 signed staging, actual shipped-install upgrade and signed recovery. |
+| W13 | `83e2fb7` adds an offline synthetic runner. The healthy in-memory fixture used 14,680,064 bytes for full bundle, 12,582,912 for file-level and 2,883,584 for chunk reuse. Missing and corrupt bases used full-file fallback. | Representative authorized assets and observed disk/network behavior before any production delta decision. |
+| W11 and P1 Storage Dashboard | [Storage planning](../launcher-v2/STORAGE_PLANNING.md) documents required snapshots, migration dry-run, ownership and allocation checks. | Dry-run and dashboard implementation. A real migration is deferred if no migration is needed. |
+| W15 | [Release and recovery runbook](../launcher-v2/RELEASE_RUNBOOK.md) covers renewal, staged promotion, freeze and recovery. | Signed W10/W14 staging, approved cohort/thresholds and witnessed rehearsal. |
+
+Gate C at clean Launcher `c63ffc35dc4e7e14518c1fdb9cdb5f24b64a9ba7` passed 691 tests including the disposable Windows NSIS upgrade, with one separately passed required-policy fixture. The first run used a temporary directory name refused by the fixture; the exact clean run used an isolated `Temp` directory. Independent review verified the four offline work packages and re-reviewed the W12 repair. The workflow contract also passed.
+
+The original Launcher HEAD, branch, index and all five WIP file hashes match the earlier preservation receipt. The Context Manager workstream `launcher-v2-roadmap-offline-execution` indexes the private evidence. [Pilot resume and owner card](../launcher-v2/P0_PILOT_READINESS.md#resume-order)
