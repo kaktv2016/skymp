@@ -54,6 +54,8 @@ To check both Windows installers, supply `-ExpectedInstallerPublisher` and `-Exp
 2. Launcher engineering verifies route compatibility, intake and exact source. The Release Owner authorizes isolated cold calibration or measured provisional bounds for the compiled policy. Prepare or receive the signed candidate and rollback pair from the authorized signing workflow.
 3. Run W14 A1–A5 against that candidate. Capture the installed bytes, volumes, recovery and the authorized native operator's receipt. Issue the versioned owner test card after the machine gates and target confirmation.
 
+Use a supported external Windows environment or obtain the [isolated operator receipt](W14_OPERATOR_RECEIPT.md) bound to the same candidate. Keep machine and native results separate from owner P01–P06.
+
 ## Owner test card draft
 
 Activate this card only after binding the exact candidate package, passing applicable gates and receiving isolated target approval. Record build and artifact hashes, profile/server identifiers in the private receipt, timestamp, and expected versus observed results for each scenario. A changed identity, signature, runtime, recovery dependency or endpoint stops the run.
