@@ -3,9 +3,9 @@
 ```json
 {
   "schema": 1,
-  "milestone": "launcher-v2-w03-admission",
+  "milestone": "launcher-v2-w02-accounting",
   "revision": 1,
-  "approvedCommit": "1117ff3008466d98547cda481665b7dd7fc66a86",
-  "status": "DEFERRED"
+  "approvedCommit": "5d0a6abf9ecbfa38ab4f14193ed847fb1a92e307",
+  "status": "APPROVED"
 }
 ```
