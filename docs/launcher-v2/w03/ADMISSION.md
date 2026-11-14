@@ -1,0 +1,13 @@
+# Launcher V2 W03-A1 Steam and runtime admission
+
+**AUTO_VERIFIED for isolated desktop fixtures** on Launcher `5b1af120ee49c358f4db1308b2d17c79d26e1ac3`. The owner approval record `f1be7fa1eee85193c20f71bff3fd793667214c3a` pins revision 1 at SkyMP `1117ff3008466d98547cda481665b7dd7fc66a86` with Launcher W09 baseline `3d1bf013981ec728810f6263207874f3da37fda4`. [Specification](../../ai/milestones/launcher-v2-w03-admission/SPEC.md) · [Acceptance](../../ai/milestones/launcher-v2-w03-admission/ACCEPTANCE.md)
+
+Discovery counts distinct canonical, idle English App 489830 installations. Zero valid candidates leave the setting empty. One valid candidate is selected automatically. Multiple candidates require a folder choice. Prepare and Play recheck library membership and the selected ACF. An exact authenticated recovery journal can authorize selecting its original target for Restore when its library is no longer listed or older ACF metadata omits the language.
+
+Prepare and Play bind the signed executable hash and fixed version resource to the same open PE file. Image identity is checked before durable journal publication and target writes. Wrong or unreadable versions and drift refuse new writes. Both journal schemas retain offline Restore. Tested cases include interrupted forward Apply with missing rollback bytes or changed executable identity, and restoration after a controlled post-write failure.
+
+Gate B passed 109 focused tests and 23 Electron scenarios on the final source and fixture bytes. An inert Windows PE with an extensionless filename produced the same version as the Windows fixed-version query. Production build checks retained both reviewed trust pins and excluded fixture controls. The first full suite completed 641 tests on an earlier snapshot. Its receipt was invalidated by a source change during validation and is preserved alongside the rerun.
+
+Actual Steam discovery, precise runtime identity and cold acquisition against the sealed candidate remain W14 evidence. Multi-host races involving stale bootstrap lease reclamation exceed the desktop singleton and fixture coverage. Reuse of an actual signed candidate also needs W02 accounting integration, approved Authenticode and private updater evidence, fresh signed inputs and the matching normal-player profile. [P0 Pilot readiness](../P0_PILOT_READINESS.md)
+
+The final clean Gate C passed 643/643 tests including the disposable Windows NSIS update. Independent Gate D matched the exact source, nine Gate B evidence references and all three Gate C command logs. Original Launcher WIP, eleven prior worktrees and two inert inputs matched intake. Context Manager checkpoint `handoff-9e36bd06038ea20ef073af9ddac8584431a96639` indexes the results.

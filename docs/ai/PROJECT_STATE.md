@@ -133,3 +133,11 @@ Gate A passed on W07. Gate B passed 260/260, Gate C passed 621/621 including dis
 Gate A passed on the W08 parent. Gate B passed three registry tests and 16 Electron scenarios. Gate C passed 624/624 including disposable NSIS. Independent Gate D verified the exact source and receipt hashes. Original WIP, ten prior worktrees, two inert inputs and the reviewed production public trust pins matched intake. Context Manager checkpoint `handoff-37e81ecce6b5f9612d1f0ae90eb445d6ed9fc47c` indexes the gate receipts and the original NSIS failure.
 
 W14 and the owner handoff remain blocked on the approved signer and private updater route, fresh signed runtime and pack inputs, and the matching normal-player 7777 artifacts. Candidate-scale recovery and the owner Play, join and reconnect checks remain open. [P0 pilot readiness](../launcher-v2/P0_PILOT_READINESS.md)
+
+## Launcher V2 W03-A1 admission revision 1
+
+**AUTO_VERIFIED for isolated desktop fixtures** on Launcher `5b1af120ee49c358f4db1308b2d17c79d26e1ac3`. Discovery requires an explicit choice when multiple canonical idle English installations are listed. Prepare and Play verify the signed executable hash and version through one open PE file before writes. Authenticated Restore remains accessible for the exact original installation after catalog removal. [Admission evidence](../launcher-v2/w03/ADMISSION.md)
+
+Gate A passed on the W09 parent. Gate B passed 109/109 and 23 Electron scenarios. The final clean Gate C passed 643/643 including disposable NSIS, and independent Gate D passed. Preserved original WIP, eleven worktrees, two inert inputs and both public production trust pins. Context Manager checkpoint `handoff-9e36bd06038ea20ef073af9ddac8584431a96639` indexes the gate receipts.
+
+W03-A1 still needs exact signed-candidate Steam and cold-runtime proof under W14. Candidate-scale W02 accounting and policy, signed artifacts and native/owner evidence remain open. [P0 pilot readiness](../launcher-v2/P0_PILOT_READINESS.md)
