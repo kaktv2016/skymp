@@ -28,6 +28,12 @@ Supply an exact approved private artifact directory or immutable artifact refere
 
 The historical Launcher `0.1.30` source and W00 runtime/SKSE/SkyMP hashes help reconcile the candidate. The dated pack `1.0.9` reference expires 12 November 2026 at 14:55:41 Bangkok and the dated runtime envelope expires 13 November 2026 at 01:24:55 Bangkok. Request fresh signed metadata through the existing publisher workflow. [Historical pins](w00/COMPATIBILITY_BASELINE.md#committed-bootstrap-identities) · [Expiry evidence](w00/DEPENDENCY_AUDIT.md)
 
+## Private updater qualification
+
+The W02 comparison build `eb67090` expects the public `kaktv2016/frostveil-launcher` GitHub Releases source. Its packaged bootstrap requires `app-update.yml` to declare that public repository, and its alternate loopback transport is part of the disposable-test mode. The production release workflow ends in publication. A private artifact drop can serve intake but the sealed candidate still needs an approved updater route with verified runtime compatibility. Scope any necessary source or packaging change for owner approval before building the signed candidate.
+
+The Release Owner can identify the approved Authenticode signer and public publisher, the approved private updater route and immutable metadata authority, and the authorized operator or artifact source for the fresh signed runtime, pack and normal-player pairing. Technical preparation binds the actual installer and rollback lengths and digests, updater envelope, runtime and pack identities, volume policy and test window to a single candidate index. Existing `0.1.30` local packaging and public release receipts remain historical references. Determine the exact pilot version from the sealed candidate.
+
 ## Owner test card draft
 
 Activate this card only after binding the exact candidate package, passing applicable gates and receiving isolated target approval. Record build and artifact hashes, profile/server identifiers in the private receipt, timestamp, and expected versus observed results for each scenario. A changed identity, signature, runtime, recovery dependency or endpoint stops the run.
