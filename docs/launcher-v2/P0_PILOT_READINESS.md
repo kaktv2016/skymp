@@ -55,7 +55,17 @@ node_modules/.bin/esbuild.cmd scripts/w14-pilot-intake-cli.ts --bundle --platfor
 node .local/verify-w14-pilot-intake.cjs <approved-absolute-path> <confirmed-sha256> <test-window-end-utc>
 ```
 
-Require `BYTES_AND_WINDOWS_POLICY_MATCH` and `LOCAL_ED25519_INSTALLER_BINDINGS_MATCH` with the same independently confirmed index hash, and reconcile the length and SHA-256 reported for each installer by both tools. The Windows probe checks signature status, embedded signer and the timestamp certificate. Attach the full timestamp evidence when applicable. Local checks leave qualification at `NOT_RUN`. Route approval and runtime readback, signed runtime/pack verification, installed-byte and rollback checks need their own operator evidence. For channels with mandatory Authenticode, omit `-W14Pilot` and supply both approved publisher pins with the confirmed index SHA-256.
+Require `BYTES_AND_WINDOWS_POLICY_MATCH` and `LOCAL_ED25519_INSTALLER_BINDINGS_MATCH` with the same independently confirmed index hash, and reconcile the length and SHA-256 reported for each installer by both tools. The Windows probe checks signature status, embedded signer and the timestamp certificate. Attach the full timestamp evidence when applicable. Local checks leave qualification at `NOT_RUN`. Retain separate route, content, installed-byte and rollback evidence. For channels with mandatory Authenticode, omit `-W14Pilot` and supply both approved publisher pins with the confirmed index SHA-256.
+
+### Offline signed content intake
+
+Stage the exact signed runtime and pack envelopes and the pack's authoritative release metadata readback in the same approved intake directory. Use the same independent candidate index hash and test-window end. In `artifacts.runtime` and `artifacts.pack`, fill `signedEnvelopeRef`, `sha256`, `publicKeyId` and the signed `expiresAtUtc`. Add `releaseMetadataRef`, `releaseMetadataSha256`, `releaseId` and `envelopeAssetId` to `artifacts.pack`. Record the expected producing server commit in `artifacts.compatibility.serverGit`. Use the W14 normal-player profile fields from the index template.
+
+```powershell
+node .local/verify-w14-pilot-intake.cjs <approved-absolute-path> <confirmed-sha256> <test-window-end-utc> --content
+```
+
+The tool uses production publisher pins and Launcher validators. It checks publisher and envelope validity through the window, the Steam profile and helper, immutable release metadata and declared package digests, managed native inventory and required shared files, and declared shared plugin order including implicit masters. Attach its `LOCAL_ED25519_CONTENT_BINDINGS_MATCH` receipt to the same intake index. W14 additionally requires actual content bytes and provenance, isolated acquisition and installed file evidence, and the native operator's client/server pairing and plugin measurements.
 
 ## Resume order
 
