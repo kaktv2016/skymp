@@ -1,8 +1,9 @@
-# Local byte and optional Authenticode checks. W14 qualification is a separate gate.
+# Local byte and Windows policy checks. Ed25519, route and W14 qualification are separate.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$IntakeRoot,
     [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$ExpectedIndexSha256,
+    [switch]$W14Pilot,
     [ValidateNotNullOrEmpty()][string]$ExpectedInstallerPublisher,
     [ValidateNotNullOrEmpty()][string]$ExpectedRollbackPublisher
 )
@@ -54,12 +55,17 @@ function Assert-VerifiedBytes([string]$Path, [string]$Role, [bool]$Installer, $E
                 $Evidence.sha512 -cne [Convert]::ToBase64String($hash512)
             )) { throw 'SHA-512 mismatch' }
         }
-        if ($Publisher) {
+        if ($Publisher -or $W14Pilot) {
+            if ($W14Pilot -and $Evidence.authenticode -cnotin 'NotSigned','Signed') { return 'SIGNATURE_CLAIM_REQUIRED' }
             try {
                 $signature = Get-AuthenticodeSignature -LiteralPath $Path -ErrorAction Stop
-                $status = if ($signature.Status -eq 'NotSigned') { 'NOT_SIGNED' }
+                $allowNotSigned = $W14Pilot -and $Evidence.authenticode -ceq 'NotSigned' -and !$Publisher
+                $status = if ($signature.Status -eq 'NotSigned' -and $allowNotSigned) { 'MATCH_NOT_SIGNED' }
+                    elseif ($signature.Status -eq 'NotSigned') { 'NOT_SIGNED' }
                     elseif ($signature.Status -ne 'Valid') { 'WINDOWS_TRUST_REFUSED' }
+                    elseif ($W14Pilot -and $Evidence.authenticode -ceq 'NotSigned') { 'SIGNATURE_CLAIM_MISMATCH' }
                     elseif ($signature.SignatureType -ne 'Authenticode') { 'EMBEDDED_SIGNATURE_REQUIRED' }
+                    elseif ([string]::IsNullOrWhiteSpace($Publisher)) { 'PUBLISHER_PIN_REQUIRED' }
                     elseif ($null -eq $signature.SignerCertificate -or
                         $signature.SignerCertificate.Subject -cne $Publisher) { 'PUBLISHER_MISMATCH' }
                     elseif ($null -eq $signature.TimeStamperCertificate) { 'TIMESTAMP_REQUIRED' }
@@ -84,20 +90,21 @@ for ($directory = [IO.DirectoryInfo]::new($root); $null -ne $directory; $directo
 $report = [ordered]@{
     status = 'BLOCKED'
     qualification = 'NOT_RUN'
+    ed25519 = 'NOT_RUN'
     candidateIndexSha256 = $null
     expectedIndexSha256Matched = $null
     reason = $null
     artifacts = @()
     authenticode = [ordered]@{status = 'NOT_RUN'; installers = @()}
 }
-$verifySignatures = $PSBoundParameters.ContainsKey('ExpectedInstallerPublisher') -or
+$verifySignatures = $W14Pilot -or $PSBoundParameters.ContainsKey('ExpectedInstallerPublisher') -or
     $PSBoundParameters.ContainsKey('ExpectedRollbackPublisher')
-if ($verifySignatures -and (
-    !$ExpectedIndexSha256 -or [string]::IsNullOrWhiteSpace($ExpectedInstallerPublisher) -or
-    [string]::IsNullOrWhiteSpace($ExpectedRollbackPublisher)
-)) {
+if ($verifySignatures -and (!$ExpectedIndexSha256 -or (!$W14Pilot -and (
+    [string]::IsNullOrWhiteSpace($ExpectedInstallerPublisher) -or [string]::IsNullOrWhiteSpace($ExpectedRollbackPublisher)
+)))) {
     $report.authenticode.status = 'BLOCKED'
-    $report.reason = 'Authenticode checks require an independently confirmed index hash and publisher pins for both installers'
+    $report.reason = if ($W14Pilot) { 'Pilot Windows checks require an independently confirmed index hash' }
+        else { 'Authenticode checks require an independently confirmed index hash and publisher pins for both installers' }
     $report | ConvertTo-Json -Depth 5
     return
 }
@@ -150,6 +157,10 @@ $report.artifacts = @(foreach ($role in 'installer','rollbackInstaller','updater
             elseif ($role -ceq 'rollbackInstaller') { $ExpectedRollbackPublisher }
         $signatureStatus = Assert-VerifiedBytes $path $role $installer $evidence $publisher
         $result.status = 'MATCH'
+        if ($W14Pilot -and $installer) {
+            $result.bytes = $evidence.bytes
+            $result.sha256 = $evidence.sha256.ToLowerInvariant()
+        }
     } catch {
         $result.status = 'MISSING_UNSAFE_OR_MISMATCHED'
     }
@@ -165,13 +176,16 @@ if (@($report.artifacts | Where-Object status -CNE 'MATCH').Count -eq 0) {
 }
 if ($verifySignatures) {
     $report.authenticode.installers = $trust.ToArray()
-    if (@($trust | Where-Object status -CNE 'MATCH').Count) {
+    $matches = if ($W14Pilot) { @('MATCH','MATCH_NOT_SIGNED') } else { @('MATCH') }
+    if (@($trust | Where-Object { $_.status -cnotin $matches }).Count) {
         $report.authenticode.status = 'BLOCKED'
         if (!$report.reason) { $report.reason = 'An installer Authenticode check failed' }
         $report.status = 'BLOCKED'
     } else {
         $report.authenticode.status = 'MATCH'
-        if ($report.status -ceq 'BYTES_MATCH') { $report.status = 'BYTES_AND_INSTALLER_SIGNATURES_MATCH' }
+        if ($report.status -ceq 'BYTES_MATCH') {
+            $report.status = if ($W14Pilot) { 'BYTES_AND_WINDOWS_POLICY_MATCH' } else { 'BYTES_AND_INSTALLER_SIGNATURES_MATCH' }
+        }
     }
 }
 $report | ConvertTo-Json -Depth 5

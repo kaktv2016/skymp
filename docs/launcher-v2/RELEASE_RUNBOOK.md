@@ -2,7 +2,7 @@
 
 ## P0 pilot intake
 
-Start with [Pilot readiness](P0_PILOT_READINESS.md) and [W14 acceptance](../ai/milestones/launcher-v2-w14-pilot-qualification/ACCEPTANCE.md). The Release Owner supplies an immutable reference or an approved private directory and the corresponding public signer identity. Engineering reconciles the exact Windows x64 NSIS installer, prior signed rollback installer, Ed25519 updater envelope, authoritative private route, signed runtime and pack, measured storage policy, and matching normal-player native/client/server set. Keep the test window inside the validity window for every required signature and manifest.
+Start with [Pilot readiness](P0_PILOT_READINESS.md) and [W14 acceptance](../ai/milestones/launcher-v2-w14-pilot-qualification/ACCEPTANCE.md). The Release Owner designates immutable references or an approved private directory, with the relevant public trust identities. Engineering reconciles both exact Windows x64 NSIS installers against their production Ed25519 envelopes, authoritative private route, signed runtime and pack, measured storage policy, and matching normal-player native/client/server set. Apply the [Pilot installer trust decision](../ai/DECISIONS.md#launcher-v2-w14-pilot-installer-trust) and record actual Windows status. Keep the test window inside the validity window for every required signature and manifest.
 
 Assign the Release Owner the signer, approver and publisher decisions. Assign Launcher engineering the source-to-package receipt and idle user data preservation checks. Assign the native operator the actual ABI, ordered plugins and normal-player pairing receipt. Ask the owner to exercise P01–P06 only after Gates A–F establish the exact candidate and isolated target.
 

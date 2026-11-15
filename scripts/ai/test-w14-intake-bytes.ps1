@@ -144,7 +144,56 @@ try {
     if ($trust.status -cne 'BLOCKED' -or $trust.authenticode.status -cne 'BLOCKED' -or $trust.artifacts.Count) {
         throw 'Expected refusal before reads for an incomplete publisher pin set'
     }
-    'W14 intake fixtures passed (17 checks)'
+
+    # Strip the certificate directory from a disposable PE copy, then change a DOS stub byte.
+    $unsigned = [IO.File]::ReadAllBytes($signedFixture)
+    $optionalHeader = [BitConverter]::ToInt32($unsigned, 0x3c) + 24
+    $dataDirectory = if ([BitConverter]::ToUInt16($unsigned, $optionalHeader) -eq 0x20b) { 112 } else { 96 }
+    [array]::Clear($unsigned, ($optionalHeader + $dataDirectory + 4 * 8), 8)
+    $unsigned[0x40] = $unsigned[0x40] -bxor 1
+    [IO.File]::WriteAllBytes($rollbackPath, $unsigned)
+    if ((Get-AuthenticodeSignature -LiteralPath $rollbackPath).Status -ne 'NotSigned') {
+        throw 'Unsigned PE control must report Windows NotSigned'
+    }
+    $artifacts.rollbackInstaller.bytes = (Get-Item -LiteralPath $rollbackPath).Length
+    $artifacts.rollbackInstaller.sha256 = (Get-FileHash -LiteralPath $rollbackPath).Hash
+    $artifacts.rollbackInstaller.sha512 = (Get-FileHash -LiteralPath $rollbackPath -Algorithm SHA512).Hash
+    $artifacts.installer.authenticode = 'Signed'
+    $artifacts.rollbackInstaller.authenticode = 'NotSigned'
+    function Invoke-Pilot([string]$Expected, [string]$Installer, [string]$Rollback, [string]$Publisher) {
+        [IO.File]::WriteAllText($indexPath, ($index | ConvertTo-Json -Depth 8))
+        $params = @{
+            IntakeRoot = $root
+            ExpectedIndexSha256 = (Get-FileHash -LiteralPath $indexPath).Hash
+            W14Pilot = $true
+        }
+        if ($Publisher) { $params.ExpectedInstallerPublisher = $Publisher }
+        $result = & $verifier @params | ConvertFrom-Json
+        if ($result.status -cne $Expected -or $result.qualification -cne 'NOT_RUN' -or
+            $result.ed25519 -cne 'NOT_RUN' -or
+            $result.authenticode.installers[0].status -cne $Installer -or
+            $result.authenticode.installers[1].status -cne $Rollback -or
+            $result.artifacts[0].sha256 -cne $artifacts.installer.sha256.ToLowerInvariant() -or
+            $result.artifacts[1].sha256 -cne $artifacts.rollbackInstaller.sha256.ToLowerInvariant() -or
+            $result.artifacts[0].bytes -ne $artifacts.installer.bytes -or
+            $result.artifacts[1].bytes -ne $artifacts.rollbackInstaller.bytes) {
+            throw "Unexpected Pilot Windows result $($result | ConvertTo-Json -Depth 5 -Compress)"
+        }
+    }
+    $publisher = $signature.SignerCertificate.Subject
+    Invoke-Pilot 'BYTES_AND_WINDOWS_POLICY_MATCH' 'MATCH' 'MATCH_NOT_SIGNED' $publisher
+    Invoke-Pilot 'BLOCKED' 'PUBLISHER_PIN_REQUIRED' 'MATCH_NOT_SIGNED' ''
+    $artifacts.rollbackInstaller.authenticode = 'Signed'
+    Invoke-Pilot 'BLOCKED' 'MATCH' 'NOT_SIGNED' $publisher
+    $artifacts.rollbackInstaller.authenticode = 'NotSigned'
+    $artifacts.installer.authenticode = 'NotSigned'
+    Invoke-Pilot 'BLOCKED' 'SIGNATURE_CLAIM_MISMATCH' 'MATCH_NOT_SIGNED' ''
+    $artifacts.installer.authenticode = 'Signed'
+    $result = & $verifier -W14Pilot -IntakeRoot $root | ConvertFrom-Json
+    if ($result.status -cne 'BLOCKED' -or $result.artifacts.Count) {
+        throw 'Pilot verification requires the independently confirmed index pin before reads'
+    }
+    'W14 intake fixtures passed (22 checks)'
 } finally {
     $target = [IO.Path]::GetFullPath($fixture)
     if ([IO.Path]::GetDirectoryName($target) -eq [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\','/')) {
