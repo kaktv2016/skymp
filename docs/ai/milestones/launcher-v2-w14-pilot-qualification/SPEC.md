@@ -1,7 +1,7 @@
 # Launcher V2 W14 P0 Pilot qualification
 
 Milestone: launcher-v2-w14-pilot-qualification
-Revision: 2
+Revision: 3
 
 ## Goals
 
@@ -13,14 +13,15 @@ Qualify one sealed Windows x64 Launcher candidate for Steam Skyrim Special Editi
 2. Verify that the runtime and pack envelopes cover the whole test window. Bind the exact profile and load order, helper and three depot manifests, graphics provenance, payload identities and permissions, and the producing SKSE, SkyMP client, native and server identities and ABI/protocol for the owner-designated normal-player 7777 endpoint.
 3. Run candidate-bound isolated checks for the [W02 volume and reservation criteria](../../../launcher-v2/w02/CACHE_POLICY_FIXTURE.md#candidate-qualification-checklist), W03 discovery and cold/warm preparation, W04 trust, W05 signed download recovery, W07 plugin compatibility, W08 whole-Play recovery and W09 controls. Verify W03-A1 wrong-version timing and ambiguous selection refusal on the unchanged candidate. Use the verified W02 runtime accounting baseline for candidate preparation and repeat its admission and restart checks against the exact measured policy.
 4. Confirm the installed candidate matches the seal before capturing the disposable packaged journey. Verify supplied same-candidate native receipts from the Release Owner's authorized native operator, including actual ordered plugin evidence. The native gate remains blocked until those receipts are available. Bind the owner card to the exact installer, profile, endpoint and recovery identity. Keep actual Steam and player observations in P01–P06 pending until the owner runs the authorized scenarios.
+5. Build the prior W14 Pilot package and its candidate with the approved restricted Windows folder as the pinned update source. Verify access controls before consuming metadata or assets. Use the existing Launcher Ed25519 key set and the signed `w14-pilot` channel and release ID. Exercise the installed predecessor and capture the verified download, explicit NSIS handoff, restarted version and installed identities. A previously published Stable package uses GitHub and starts this transition with a verified manual installation of the prior W14 Pilot package.
 
 ## Scope
 
-SkyMP workflow records, offline Launcher intake verification tooling and fixtures, a private candidate intake receipt, isolated qualification and the owner handoff. Assess existing restricted routes for compatibility. Any required integration must target the approved route and preserve the existing production trust and updater policy. Read-only comparison uses the W02 accounting development baseline below. A newer candidate source needs exact ancestry or reviewed equivalence to accepted P0 behavior.
+SkyMP workflow records, Launcher integration for the approved restricted local folder, offline intake verification tooling, disposable fixtures, isolated qualification and owner handoff. The Release Owner also approved read-only inspection of the 7777 build directory. Read-only Launcher comparison uses the W02 accounting development baseline below. A newer candidate source needs exact ancestry or reviewed equivalence to accepted P0 behavior.
 
 ## Exclusions
 
-New signing keys, signer or private-route provisioning, actual game or cache access by Codex, Steam authentication or Depot acquisition against the owner's installation, live server changes, deployment, publication, Stable promotion, migration and cleanup. Use existing trusted signing infrastructure and verified release workflows for candidate inputs. Owner gameplay and use of live or protected data require separate authorization. Fixture evidence cannot satisfy an actual Steam, native or player observation.
+New signing keys or remote updater provisioning, actual game or cache access by Codex, Steam authentication or Depot acquisition against the owner's installation, live server changes, deployment, publication, Stable promotion, migration and cleanup. Use existing trusted signing infrastructure and verified release workflows for candidate inputs. Owner gameplay and use of live or protected data require separate authorization. Fixture evidence cannot satisfy an actual Steam, native or player observation.
 
 ## Constraints
 

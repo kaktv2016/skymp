@@ -1,6 +1,6 @@
 # Launcher V2 P0 Pilot readiness
 
-**BLOCKED for owner handoff.** The approved target is one Windows x64 normal-player profile on the explicitly selected Steam English Skyrim Special Edition installation, App ID `489830`, runtime `1.6.1170.0` and SKSE `2.2.6`. The sealed candidate, approved compatible private updater, fresh signed content, matching normal-player 7777 pairing, isolated Windows evidence and approved storage calibration or provisional policy are pending. [W01 profile and constraints](../ai/milestones/launcher-v2-w01-pilot-decisions/SPEC.md#requirements)
+**BLOCKED for owner handoff.** The approved profile is Windows x64 normal-player on the explicitly selected Steam English Skyrim Special Edition installation, App ID `489830`, runtime `1.6.1170.0` and SKSE `2.2.6`. The private folder delivery method is approved. The isolated Windows target and its folder, sealed installer pair, fresh signed content, matching normal-player 7777 pairing and approved storage calibration or provisional policy are pending. [W01 profile and constraints](../ai/milestones/launcher-v2-w01-pilot-decisions/SPEC.md#requirements)
 
 ## Dependency order
 
@@ -32,11 +32,13 @@ The historical Launcher `0.1.30` source and W00 runtime/SKSE/SkyMP hashes help r
 
 ## Private updater qualification
 
-The W02 comparison build `eb67090` and the current verified development source `c63ffc3` accept the public `kaktv2016/frostveil-launcher` GitHub Releases source for packaged production operation. The packaged bootstrap requires `app-update.yml` to name that repository and refuses `private: true`. The alternate loopback transport is limited to disposable-test mode. The existing public release workflow requires Authenticode and ends in public publication. Actions artifacts use a separate API and are absent from the Launcher's updater transport. The approved local evidence directory can serve offline intake. W14 still needs an approved private route that the packaged candidate can read with restricted authorization and authenticated metadata. [GitHub Actions artifacts API](https://docs.github.com/en/rest/actions/artifacts)
+The published Stable Launcher discovers updates via public GitHub Releases. Its first transition to the approved folder requires a verified manual installation of the prior W14 Pilot package. The installed prior Pilot package then reads the folder to update to a higher Pilot version. [Release Owner decision](../ai/DECISIONS.md#launcher-v2-w14-pilot-folder-updater)
 
-The exact prior build starts the upgrade and must be able to read the approved route. Verify its packaged discovery and access before qualifying the pair. Local signing templates with simulated release and asset IDs are preparation evidence. Record actual immutable IDs and both release readbacks from the approved route.
+Build both Pilot packages with `node scripts/build.mjs --w14-update-folder=<approved-absolute-drive-path>`, plus the required candidate cache-policy arguments once the policy is approved. Use distinct versions and the same folder pin. Package using the existing Windows x64 NSIS command with `--publish never`, a dedicated Pilot application ID `dev.skyrimrp.launcher.w14-pilot`, a dedicated Pilot product name and private output. Pass the exact version via electron-builder extra metadata. Keep W14's local state under `SkyrimRPLauncher-W14Pilot`. The Pilot build uses the folder exclusively. Stable uses the existing GitHub route.
 
-The Release Owner identifies the private updater route, its metadata authority and the authorized operator or artifact source for the fresh signed runtime, pack and normal-player pairing. Engineering binds both installers, both updater envelopes, content and native identities, the volume policy and test window to one candidate index. Confirm any required Authenticode publisher independently. Existing `0.1.30` local packaging and public release receipts remain historical references. Determine the Pilot version from the sealed candidate.
+On the authorized isolated Windows target, use a protected ACL at the feed root. The consumer must be able to read the feed and its ACLs. Its account, SYSTEM and local Administrators are the allowed principals. Grant the approved publisher update access and use read access for the consumer when those accounts are distinct. The Launcher checks the selected local volume, root, asset directory and files for unsafe paths, untrusted ownership or unexpected ACL grants before reading. It verifies the existing pinned Ed25519 keys and uses a separate replay ledger with signed channel `w14-pilot`.
+
+Place each release's exact installer and `frostveil-launcher-update.json` envelope under `assets/<numeric-asset-ID>`. Record both IDs and lengths, SHA-256 digests, tag and UTC publication time in the release metadata. Bind the release ID, publication time, tag/version and installer ID, name, length and hashes in the signed Pilot manifest. Choose distinct release and asset IDs and retain the previous version's bytes. Validate and retain a release metadata readback for each version. Update `latest.json` to the verified candidate readback after all signed inputs are complete. Values from public releases or simulated preparation evidence require their own verification. Preserve the exact prior Pilot installer for the approved recovery procedure.
 
 ### Offline byte intake
 
@@ -69,7 +71,7 @@ The tool uses production publisher pins and Launcher validators. It checks publi
 
 ## Resume order
 
-1. Identify the approved private updater and the authorized source for fresh signed content and matching normal-player artifacts. Record public key identifiers and the expected immutable release metadata.
+1. Identify the isolated target and its restricted feed path, plus the authorized sources for fresh signed content and matching normal-player artifacts. Record ACL and ownership evidence, public key identifiers and the expected immutable release metadata.
 2. Launcher engineering verifies route compatibility, exact source and intake. Use authorized isolated cold calibration or owner-approved provisional bounds for the compiled policy. Prepare or receive the sealed candidate and rollback pair through the verified signing workflow.
 3. Run W14 A1–A5 against that candidate. Capture the installed bytes, volumes, recovery and the authorized native operator's receipt. Issue the versioned owner test card after the machine gates and target confirmation.
 

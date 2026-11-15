@@ -1,7 +1,7 @@
 # Launcher V2 W14 P0 Pilot qualification acceptance
 
 Milestone: launcher-v2-w14-pilot-qualification
-Revision: 2
+Revision: 3
 
 ## Machine criteria
 
@@ -12,6 +12,8 @@ Revision: 2
 | W14-A3 | Supported external isolation or a supplied authorized operator receipt verifies the unchanged candidate's canonical target and version admission, signed payload recovery, pack and final Play barriers, and selected-target controls across cancellation, interruption, stalled or failed metadata and offline Restore after restart. Record pre-write wrong-version and ambiguous-path refusal separately. One cold helper session uses the pinned three depots with at most one distinct synthetic challenge before verified Ready, and bounded retry fetches only missing bytes. Two warm cycles use zero helper sessions, QR challenges or downloads, with no unnecessary writes or backup generations. Verify staged reuse separately. Keep source-built inert fixture receipts separate. Gate G captures actual Steam and player observations. |
 | W14-A4 | Candidate-bound volume census and measured peak and final allocated and logical bytes reconcile without double-counting aliases in shared and split volume layouts. Capacity covers acquisition, helper scratch, partial and retained bytes, in-flight reservations, staging and recovery. Owner approves cap, recovery reserve, TTL and verified reuse rules using measured evidence. The candidate demonstrates serialized reservations and restart reconciliation. Use approved isolated cold calibration or explicit provisional bounds and verify the exact packaged candidate requires the measured policy. Unknown and protected bytes remain retained. |
 | W14-A5 | Applicable Gates A–F, preservation and independent review are bound to the same candidate. The validated checkpoint and versioned owner card provide the exact build, authorized isolated target, P01–P06 expectations, stop conditions and recovery steps. |
+
+For W14-A1 capture the approved local folder, Windows ACL and ownership readback, exact signed `w14-pilot` release and asset IDs, and both packaged Pilot versions. The installed predecessor must read the restricted folder, verify the signed installer, complete the explicit install, and restart with the candidate ASAR. Record refusal for an unsafe folder, signature mismatch or downgrade. Keep the disposable test-key result separate from exact candidate qualification.
 
 ## Owner checks
 
