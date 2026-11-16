@@ -37,8 +37,8 @@ The published Stable Launcher discovers updates via public GitHub Releases. Its 
 From a clean Launcher checkout on Windows, build both x64 NSIS packages using distinct versions and the same canonical folder pin. Provide an existing protected private output parent and the approved candidate cache policy. The command creates a new output subdirectory for each release.
 
 ```powershell
-node scripts/package-w14-pilot.mjs --release=prior '--version=<prior-version>' '--update-folder=<isolated-feed>' '--output-parent=<protected-output-parent>'
-node scripts/package-w14-pilot.mjs --release=candidate '--version=<higher-version>' '--update-folder=<isolated-feed>' '--output-parent=<protected-output-parent>' '--cache-policy-revision=<revision>' '--cache-policy-file=<absolute-policy-path>'
+node scripts/package-w14-pilot.mjs --release=prior '--version=<prior-version>' '--update-folder=<isolated-feed>' '--output-parent=<protected-output-parent>' '--content-pin=<absolute-content-pin-json>'
+node scripts/package-w14-pilot.mjs --release=candidate '--version=<higher-version>' '--update-folder=<isolated-feed>' '--output-parent=<protected-output-parent>' '--content-pin=<absolute-content-pin-json>' '--cache-policy-revision=<revision>' '--cache-policy-file=<absolute-policy-path>'
 ```
 
 The package command uses `--publish never`, the Pilot application ID `dev.skyrimrp.launcher.w14-pilot` and local state under `SkyrimRPLauncher-W14Pilot`. It checks the ASAR version and compiled main bundle, verifies the policy bytes and publisher pins, and records Windows Authenticode status, installer length, SHA-256 and SHA-512. This offline command requires `NotSigned`. The signed-installer intake path separately requires the approved embedded Authenticode publisher and timestamp. Package receipts record `qualification: NOT_RUN`.
@@ -64,14 +64,20 @@ The historical Steam staging receipts reconcile with the archived runtime envelo
 
 ### Content source used by Prepare and Play
 
-Launcher `625208f` uses the packaged W14 folder for installer updates. The same source build, with the Pilot folder pin supplied, requested the public runtime endpoint in `RuntimePreparation.loadPolicy` and GitHub's latest distribution release in `ProductionDownloads.baselineProfile`. Both requests were observed at the fetch boundary without writing game or cache files. A separate read-only public readback on 16 November 2026 returned the expired runtime envelope and pack `1.0.9`. That pack's declared bytes differ from the historical runtime in the two files listed above.
+The Release Owner approved a protected W14 Pilot content folder on 16 November 2026. From Launcher `1cd2ea1`, the packaged Pilot reads the pinned signed runtime policy and pack from that location. Runtime preparation, the Play pack admission and management staging use the same protected content source. A missing pin, missing file, unsafe ACL, changed hash, expired envelope or incompatible signed pair refuses admission. The Pilot verifies the existing production publisher pins, the immutable pack asset identities, shared file hashes and plugin order, and the existing release ledger. The regular Launcher uses the configured public runtime and pack sources.
 
-W14 requires the exact runtime and pack that the installed Launcher consumes through the tested route. There are two ways to supply them:
+For each package, supply an independently reviewed pin JSON with exactly `folder`, `runtimeSha256`, `packReleaseSha256` and `packEnvelopeSha256`. The folder must be a canonical absolute local Windows path. Use a protected ACL with the selected reader, SYSTEM and Administrators as permitted principals. On the isolated target, stage the exact content from the reviewed W14 intake as follows.
 
-- Verify fresh, matching content already available on the configured distribution sources and accept it only when both signed identities agree with the sealed candidate. This depends on the existing publishers providing the matched assets.
-- Authorize a protected folder for W14 content intake. A Pilot build would bind the candidate's exact signed runtime, pack, release metadata and redistribution-allowed payloads to that folder. Verify using the existing trust pins and replay checks, and refuse missing, expired, changed or mismatched inputs before writing. Test the installed Pilot reading the sealed content through Prepare and Play. The approval so far covers the installer updater folder.
+| Folder member | Verified identity |
+|---|---|
+| `runtime.json` | Complete signed runtime envelope matching `runtimeSha256` |
+| `pack-release.json` | Immutable pack release metadata matching `packReleaseSha256` |
+| `assets/<envelope-ID>` | Signed pack envelope matching `packEnvelopeSha256` and the manifest asset entry |
+| `assets/<payload-ID>` | Only redistribution-allowed package assets named by the signed manifest. The existing downloader verifies each length and SHA-256. |
 
-The choice of content source precedes exact-candidate packaging. Record it with the candidate index and route receipt.
+Pin the file identities using the same reviewed candidate index and signing evidence. The packager reads the pin before build and verifies the exact embedded pin in the packaged Main bundle. A separately bundled prior version can use separately reviewed content where the pack's minimum Launcher version requires it.
+
+The content folder carries the runtime policy and allowed pack payloads. Official Steam files, the pinned helper and external-only SKSE, client/native and graphics dependencies still use their authorized sources and existing hash checks where acquisition is necessary. Exercise cold and warm behavior, protected paths and exact source-selection failure on the authorized target. The Windows source fixtures validate local reads, authorization, ranges, digest refusal and no public runtime/pack fallback. The real installed Play and 7777 session remain candidate gates.
 
 ### Offline byte intake
 

@@ -49,3 +49,7 @@ The approval is limited to W14 Pilot installer trust. The approved private updat
 ## Launcher V2 W14 Pilot folder updater
 
 On 2026-11-15 (Asia/Bangkok), the Release Owner approved a restricted Windows folder as the W14 Pilot updater and read-only inspection of the 7777 server build directory. The installed prior Pilot package and the candidate use the exact folder selected at build time. The Pilot uses the existing Launcher Ed25519 publisher pins, its own signed channel and replay ledger, and Windows ACL validation for the selected feed. The owner directed disposable updater testing to proceed while a target is arranged. [W14 revision 3](milestones/launcher-v2-w14-pilot-qualification/SPEC.md)
+
+## Launcher V2 W14 Pilot content folder
+
+On 16 November 2026 (Asia/Bangkok), the Release Owner approved a protected local folder for the W14 Pilot runtime and pack envelopes and redistribution-allowed payloads. Use the existing Ed25519 trust, exact compiled identities and Windows folder protections. This decision covers the private Pilot content source. Actual signed same-profile inputs, the isolated target, candidate storage policy and qualification remain separate dependencies. [Content preparation](../launcher-v2/P0_PILOT_READINESS.md#content-source-used-by-prepare-and-play)
