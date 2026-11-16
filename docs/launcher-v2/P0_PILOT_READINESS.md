@@ -62,6 +62,17 @@ The approved 7777 build directory contains a Windows x64 addon that declares Nod
 
 The historical Steam staging receipts reconcile with the archived runtime envelope. The existing public Ed25519 pin verifies the signature, and the current Launcher rejects the envelope at the actual clock because it expired on 12 November 2026. The signed acquisition hash matches the original receipt. All 44 official file declarations (16,095,728,705 logical bytes) match across three Steam depot manifests. The bootstrap receipt matches 7,390 managed file declarations and the declared order of 25 plugins. The helper archive and executable declarations match the Launcher pins. Five historical runtime native declarations were compared with the previous pack audit. The hash and size differ for `skymp5-client.js` and `SkyrimPlatformImpl.dll`. Reuse those metadata identities to verify any offered staged bytes. Obtain fresh signed runtime and pack that select the same client/native bytes and bind to the approved server profile before qualification.
 
+### Content source used by Prepare and Play
+
+Launcher `625208f` uses the packaged W14 folder for installer updates. The same source build, with the Pilot folder pin supplied, requested the public runtime endpoint in `RuntimePreparation.loadPolicy` and GitHub's latest distribution release in `ProductionDownloads.baselineProfile`. Both requests were observed at the fetch boundary without writing game or cache files. A separate read-only public readback on 16 November 2026 returned the expired runtime envelope and pack `1.0.9`. That pack's declared bytes differ from the historical runtime in the two files listed above.
+
+W14 requires the exact runtime and pack that the installed Launcher consumes through the tested route. There are two ways to supply them:
+
+- Verify fresh, matching content already available on the configured distribution sources and accept it only when both signed identities agree with the sealed candidate. This depends on the existing publishers providing the matched assets.
+- Authorize a protected folder for W14 content intake. A Pilot build would bind the candidate's exact signed runtime, pack, release metadata and redistribution-allowed payloads to that folder. Verify using the existing trust pins and replay checks, and refuse missing, expired, changed or mismatched inputs before writing. Test the installed Pilot reading the sealed content through Prepare and Play. The approval so far covers the installer updater folder.
+
+The choice of content source precedes exact-candidate packaging. Record it with the candidate index and route receipt.
+
 ### Offline byte intake
 
 From the SkyMP root, run the Windows policy and byte verifier on the approved private directory containing `candidate-index.json`. Supply the SHA-256 confirmed separately by the Release Owner. Set each installer's `authenticode` field to the expected `NotSigned` or `Signed` status. For each `Signed` installer, supply its independent approved subject through `-ExpectedInstallerPublisher` or `-ExpectedRollbackPublisher`.
