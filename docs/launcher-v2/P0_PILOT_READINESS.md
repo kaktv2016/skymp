@@ -1,6 +1,6 @@
 # Launcher V2 P0 Pilot readiness
 
-**BLOCKED for owner handoff.** The approved profile is Windows x64 normal-player on the explicitly selected Steam English Skyrim Special Edition installation, App ID `489830`, runtime `1.6.1170.0` and SKSE `2.2.6`. The private folder delivery method is approved. The isolated Windows target and its folder, sealed installer pair, matching normal-player 7777 pairing and approved storage calibration or provisional policy are pending. [W01 profile and constraints](../ai/milestones/launcher-v2-w01-pilot-decisions/SPEC.md#requirements)
+**BLOCKED for owner handoff; engineering preparation has progressed.** The approved profile is Windows x64 normal-player on the explicitly selected Steam English Skyrim Special Edition installation, App ID `489830`, runtime `1.6.1170.0` and SKSE `2.2.6`. Protected folder delivery is approved. Fresh runtime/pack content and predecessor installer `0.1.31` have been produced locally. The exact isolated Windows target, target-bound measured storage policy, same-candidate normal-player 7777 pairing and installed upgrade/recovery qualification remain pending. The higher installer and sealed pair are engineering outputs to finish after those bindings are established. [W01 profile and constraints](../ai/milestones/launcher-v2-w01-pilot-decisions/SPEC.md#requirements)
 
 ## Dependency order
 
@@ -73,6 +73,18 @@ An unsigned in-memory comparison reconciled the two external client/native decla
 On 18 November the existing runtime producer rehashed all 7,390 retained managed inputs and signed a fresh runtime envelope with the existing publisher. Offline pack preparation produced version 1.0.10 from the eight verified owned payloads and 31 verified external declarations. Two external declarations were reconciled to the retained runtime bytes. The protected local content consumer authenticated both envelopes, checked 39 shared required files and read all eight payloads with their expected lengths and hashes. Both envelopes expire on 25 November 2026 at 10:11:26.200 UTC. The local content IDs identify preparation files. Installed testing, native pairing and publication are unverified.
 
 Launcher a62338a aligns the graphics Creation order with the exact signed runtime configuration. The regression first reproduced the mismatch, then passed the valid order and rejected reversed slots before projected-file access. The 31 focused checks and Gate C with 724 passed cases plus one conditional case are recorded. A readback against the actual signed content reached the first guarded graphics projection. Candidate-specific installation, space policy and recovery gates remain pending.
+
+### Source-pinned native preparation on 18 November
+
+A separate clean SkyMP worktree at `09a7cdbe195b6eab7fa9183bf40ee3bb8c84b1e8` built the server addon, TypeScript server and C++ tests using Visual Studio 2022 and the existing configured dependency cache. Client installation, game-data download, client, Skyrim Platform, scripts and gamemode builds were disabled. The addon is 5,573,120 bytes, SHA-256 `d8478d308baf0b5f73188120582b3a55a25f6efebf3af2579aa6e755b8a7fd85`. Build outputs and symbols are retained privately as proposed development components; nothing was deployed.
+
+The addon loaded in Node `24.11.1` (host ABI 137, Node-API 10). A private fixture contains only six explicitly authorized master/plugin copies, rehashed against the retained source identities, totaling 363,203,636 bytes. The constructor returned the exact six full plugin slots. An OS readback filtered to the probe PID confirmed `127.0.0.1:54563` after requesting port zero. No save storage, actor, tick, game launch or live 7777 access occurred. Independent review reproduced the constructor check and verified the receipt scope.
+
+The initial empty-data CTest run recorded 138 passed and 34 failed cases because some untagged tests require master records. After configuring the verified private fixture, CTest passed 1/1 and Catch passed all 255 cases with 476,207 assertions. Both logs are retained. This is source/build/ABI and isolated master-order evidence. The client/server protocol and owner Play remain untested. The new addon has a different producer commit from the historical server reference retained in pack preparation 1.0.10; those identities remain separate until a matching profile is selected and verified.
+
+Predecessor Pilot `0.1.31` was built from clean Launcher `a62338a` with the actual protected content pin. Its SHA-256 is `082e814a52d1bba70b54aa22ca7249442c0b1ccc34d0dfc3019a66b8e6663243`; Windows status is `NotSigned`. Gate F checked its bytes against the exact successful Gate C receipt. The two installer envelopes and installed pair qualification remain pending.
+
+The required cache policy hashes the actual storage path, volume and file identity plus game/config paths and the signed cohort. Unknown target identities cannot be replaced with invented IDs. Caps, recovery reserve, review TTL and reuse rules still need target measurements and owner approval. No unapproved policy has been embedded. The existing host still has no confirmed isolated Windows guest. Private files are not uploaded to public CI.
 
 ### Content source used by Prepare and Play
 
