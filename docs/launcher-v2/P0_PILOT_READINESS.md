@@ -84,6 +84,8 @@ The initial empty-data CTest run recorded 138 passed and 34 failed cases because
 
 Predecessor Pilot `0.1.31` was built from clean Launcher `a62338a` with the actual protected content pin. Its SHA-256 is `082e814a52d1bba70b54aa22ca7249442c0b1ccc34d0dfc3019a66b8e6663243`; Windows status is `NotSigned`. Gate F checked its bytes against the exact successful Gate C receipt. The two installer envelopes and installed pair qualification remain pending.
 
+The 21 November archive check extracted `app.asar` directly from the NSIS installer. It matched the build output byte for byte. The embedded Main bundle contains the branch that selects the protected folder transport for `w14-pilot`. A read-only check using those extracted pins authenticated the runtime and pack and verified all eight staged payloads. The updater folder was empty and returned `ERR_UPDATER_FOLDER_UNAVAILABLE`. The installer and packaged Main entry point were inspected as files. Installed upgrade and rollback still require a sealed pair and the designated Windows target. Compare the compiled absolute updater and content paths with that target before sealing the pair. Rebuild the predecessor if a path or content digest changes.
+
 The required cache policy hashes the actual storage path, volume and file identity plus game/config paths and the signed cohort. Unknown target identities cannot be replaced with invented IDs. Caps, recovery reserve, review TTL and reuse rules still need target measurements and owner approval. No unapproved policy has been embedded. The existing host still has no confirmed isolated Windows guest. Private files are not uploaded to public CI.
 
 ### Client reproduction and complete native proposal on 18 November
