@@ -8,8 +8,15 @@ import { ClientListener, CombinedController, Sp } from "./clientListener";
 import { RemoteServer } from "./remoteServer";
 import { SendRawMessageEvent } from "../events/sendRawMessageEvent";
 import { canSendDuringSpawnResume, isSpawnResumeHeld } from "./spawnResume";
+import { isMainPlayClientBuild, mainPlayEndpoint, verifyMainServerFormIdsSync } from './mainServerFormIdProfile';
+import type { StaticFormIdMapping } from './staticFormIdMapping';
+import { remapStaticFormIds } from './staticFormIdMessages';
 
 export class NetworkingService extends ClientListener {
+  private staticIds?: StaticFormIdMapping;
+  private mainVerification: 'idle' | 'pending' | 'failed' = 'idle';
+  private mainConnectionRequested = false;
+
   constructor(private sp: Sp, private controller: CombinedController) {
     super();
     this.controller.on("tick", () => this.onTick());
@@ -21,11 +28,15 @@ export class NetworkingService extends ClientListener {
 
   private onSendMessage(e: SendMessageEvent<AnyMessage>) {
     if (!canSendDuringSpawnResume(e.message)) return;
-    this.sp.mpClientPlugin.send(JSON.stringify(e.message), this.isReliable(e.reliability));
+    this.sendJson(e.message, e.reliability);
   }
 
   private onSendRawMessage(e: SendRawMessageEvent) {
     if (isSpawnResumeHeld()) return;
+    if (isMainPlayClientBuild()) {
+      logError(this, 'Raw messages are unavailable for the main-server FormID profile');
+      return;
+    }
     // @ts-expect-error
     this.sp.mpClientPlugin.sendRaw(e.rawMessage, e.rawMessage.byteLength, this.isReliable(e.reliability));
   }
@@ -50,11 +61,34 @@ export class NetworkingService extends ClientListener {
 
     delete e.message._refrId;
 
-    this.sp.mpClientPlugin.send(JSON.stringify(e.message), this.isReliable(e.reliability));
+    this.sendJson(e.message, e.reliability);
+  }
+
+  private sendJson(message: { t: AnyMessage['t'] }, reliability: SendMessageEvent<AnyMessage>['reliability']) {
+    if (isMainPlayClientBuild()) {
+      const mapping = this.staticIds;
+      if (!mapping) return;
+      try {
+        message = remapStaticFormIds(message, mapping.toServer);
+      } catch (error) {
+        logError(this, `Refused outgoing FormID in message ${message.t}: ${error}`);
+        return;
+      }
+    }
+    this.sp.mpClientPlugin.send(JSON.stringify(message), this.isReliable(reliability));
+  }
+
+  formIdToServer(id: number) {
+    return this.staticIds ? this.staticIds.toServer(id) : isMainPlayClientBuild() ? 0 : id;
+  }
+
+  formIdToClient(id: number) {
+    return this.staticIds ? this.staticIds.toClient(id) : isMainPlayClientBuild() ? 0 : id;
   }
 
   connect(hostName: string, port: number) {
     this.serverAddress = { hostName, port };
+    this.mainConnectionRequested = true;
     this.createClientSafe();
   }
 
@@ -63,11 +97,19 @@ export class NetworkingService extends ClientListener {
   }
 
   close() {
+    this.mainConnectionRequested = false;
     this.sp.mpClientPlugin.destroyClient();
   }
 
   isConnected() {
-    return this.sp.mpClientPlugin.isConnected();
+    const connected = this.sp.mpClientPlugin.isConnected();
+    // After hot reload the native socket may survive without this instance's
+    // verified table. Reconnect through full verification and world sync.
+    if (connected && isMainPlayClientBuild() && !this.staticIds) {
+      this.close();
+      return false;
+    }
+    return connected;
   }
 
   private onTick() {
@@ -101,8 +143,23 @@ export class NetworkingService extends ClientListener {
             msgAny = JSON.parse(this.sp.decodeUtf8(rawContent as unknown as ArrayBuffer));
           } else {
             // assume raw
+            if (isMainPlayClientBuild()) {
+              logError(this, 'Refused raw packet for the main-server FormID profile');
+              return;
+            }
             const event = { rawContent: rawContent as unknown as ArrayBuffer};
             return this.controller.emitter.emit("anyRawMessage", event);
+          }
+
+          if (isMainPlayClientBuild()) {
+            const mapping = this.staticIds;
+            if (!mapping) return;
+            try {
+              msgAny = remapStaticFormIds(msgAny, mapping.toClient);
+            } catch (error) {
+              logError(this, `Refused incoming FormID in message ${msgAny.t}: ${error}`);
+              return;
+            }
           }
 
           if (msgAny.t === MsgType.OpenContainer) {
@@ -203,10 +260,40 @@ export class NetworkingService extends ClientListener {
 
     logTrace(this, "createClientSafe " + hostName + ":" + port);
 
+    if (isMainPlayClientBuild()) {
+      if (!this.mainConnectionRequested) return;
+      if (hostName !== mainPlayEndpoint.host || port !== mainPlayEndpoint.port) {
+        logError(this, 'The main-server build requires the configured loopback endpoint');
+        return;
+      }
+      if (!this.staticIds) {
+        if (this.mainVerification === 'idle') {
+          this.mainVerification = 'pending';
+          // Game.getModCount/getModName read TESDataHandler directly and work
+          // in Main Menu ticks; run synchronously because JsEngine::Tick
+          // (uv_run/microtasks) only runs in-game after LoadGame.
+          this.controller.once('tick', () => this.verifyMainPlay());
+        }
+        return;
+      }
+    }
     if (this.serverAddress.hostName !== "" && this.serverAddress.port !== 0) {
       this.sp.mpClientPlugin.createClient(hostName, port);
     } else {
       logError(this, "createClientSafe failed");
+    }
+  }
+
+  private verifyMainPlay() {
+    try {
+      const game = this.sp.Game;
+      const names = Array.from({ length: game.getModCount() }, (_, slot) => game.getModName(slot));
+      this.staticIds = verifyMainServerFormIdsSync(names);
+      this.createClientSafe();
+    } catch (error) {
+      this.mainVerification = 'failed';
+      logError(this, `Main-server plugin verification failed: ${error}`);
+      this.sp.printConsole('Frostveil: ตรวจปลั๊กอินสำหรับเซิร์ฟเวอร์หลักไม่ผ่าน');
     }
   }
 

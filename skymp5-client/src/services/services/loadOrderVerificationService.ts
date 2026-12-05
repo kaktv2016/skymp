@@ -5,6 +5,7 @@ import { ClientListener, CombinedController, Sp } from "./clientListener";
 import { Mod } from "../messages_http/serverManifest";
 import { logTrace } from "../../logging";
 import { SettingsService } from "./settingsService";
+import { isMainPlayClientBuild } from './mainServerFormIdProfile';
 
 const STATE_KEY = 'loadOrderCheckState';
 
@@ -19,6 +20,9 @@ export class LoadOrderVerificationService extends ClientListener {
   }
 
   private onceUpdate() {
+    // This build verifies the exact local 7777 profile before connecting.
+    // The master API's same-index comparison is for ordinary servers.
+    if (isMainPlayClientBuild()) return;
     this.verifyLoadOrder();
   }
 

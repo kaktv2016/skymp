@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { DefinePlugin } = require('webpack');
 const packageInfo = require('./package.json')
 const WebpackShellPluginNext = require('webpack-shell-plugin-next');
 const { getFips } = require('crypto');
@@ -16,7 +17,9 @@ const entryPoint = './src/index.ts'
 // If you run webpack with the DEPLOY_PLUGIN environment variable configured to true, then it will
 // additionally 'deploy' the plugin to the configured Skyrim directory (via skyrim.json or SKYRIMPATH)
 // If no existing folder path is found to the Skyrim folder, an error is displayed and the webpack is canceled. 
-let plugins = []
+const plugins = [new DefinePlugin({
+    __FROSTVEIL_MAIN_PLAY_7777__: JSON.stringify(process.env.FROSTVEIL_MAIN_PLAY_7777 === '1'),
+})];
 if (process.env['DEPLOY_PLUGIN']?.includes('true')) {
     // Get the path to the Skyrim folder from skyrim.json and the SKYRIMPATH environment variable, if configured.
     let skyrimConfig

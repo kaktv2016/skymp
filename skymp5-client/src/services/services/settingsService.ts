@@ -4,6 +4,7 @@ import { ClientListener, CombinedController, Sp } from "./clientListener";
 import { Mod, ServerManifest } from "../messages_http/serverManifest";
 import { TimersService } from "./timersService";
 import { logTrace } from "../../logging";
+import { isMainPlayClientBuild, mainPlayEndpoint } from './mainServerFormIdProfile';
 
 interface IHttpClientWithCallback {
   get(path: string, options?: { headers?: HttpHeaders }): Promise<HttpResponse>;
@@ -59,16 +60,23 @@ export class SettingsService extends ClientListener {
 
   // have to use callbacks here: promises don't work in the main menu
   private getTargetPeerImpl(callback: TargetPeerCallback) {
-    const masterApiClient = this.makeMasterApiClient();
-    const masterKey = this.getServerMasterKey();
-
-    const serverInfoRequestTimeoutMs = 5000;
     const defaultPeer: TargetPeer = {
       host: this.sp.settings['skymp5-client']['server-ip'] as string,
       port: this.sp.settings['skymp5-client']['server-port'] as number,
       publicKeys: this.sp.settings['skymp5-client']['server-public-keys'] as Record<string, string | undefined> | undefined,
     };
 
+    if (isMainPlayClientBuild()) {
+      if (defaultPeer.host !== mainPlayEndpoint.host || defaultPeer.port !== mainPlayEndpoint.port) {
+        throw Error('Main Frostveil client settings do not select 127.0.0.1:7777');
+      }
+      callback(defaultPeer);
+      return;
+    }
+
+    const masterApiClient = this.makeMasterApiClient();
+    const masterKey = this.getServerMasterKey();
+    const serverInfoRequestTimeoutMs = 5000;
     let resolved = false;
 
     const states = {

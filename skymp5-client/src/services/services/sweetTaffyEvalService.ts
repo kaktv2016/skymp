@@ -67,9 +67,9 @@ export class SweetTaffyEvalService extends ClientListener {
                     const ctx: Partial<GamemodeApiCtx> = {
                         sp: sp,
                         _model: myFormModel,
-                        getFormIdInServerFormat: localIdToRemoteId,
-                        getMyFormIdInServerFormat: () => remoteServer.getMyRemoteRefrId(),
-                        getFormIdInClientFormat: remoteIdToLocalId,
+                        getFormIdInServerFormat: id => this.controller.lookupListener(NetworkingService).formIdToServer(localIdToRemoteId(id)),
+                        getMyFormIdInServerFormat: () => this.controller.lookupListener(NetworkingService).formIdToServer(remoteServer.getMyRemoteRefrId()),
+                        getFormIdInClientFormat: id => remoteIdToLocalId(this.controller.lookupListener(NetworkingService).formIdToClient(id)),
                         get(propName: string) {
                             return (this._model as Record<string, any>)?.[propName];
                         }

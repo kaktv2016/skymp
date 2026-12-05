@@ -13,6 +13,7 @@ import * as skyrimPlatform from "skyrimPlatform";
 import { logError, logTrace } from "../../logging";
 import { ServerJsVerificationService } from "./serverJsVerificationService";
 import { rpChatDiagnostic } from '../rpChatDiagnostics';
+import { NetworkingService } from './networkingService';
 
 export class GamemodeEventSourceService extends ClientListener {
     constructor(private sp: Sp, private controller: CombinedController) {
@@ -115,13 +116,13 @@ export class GamemodeEventSourceService extends ClientListener {
                         });
                     },
                     getFormIdInServerFormat: (clientsideFormId: number) => {
-                        return localIdToRemoteId(clientsideFormId);
+                        return this.controller.lookupListener(NetworkingService).formIdToServer(localIdToRemoteId(clientsideFormId));
                     },
                     getMyFormIdInServerFormat: () => {
-                        return this.controller.lookupListener(RemoteServer).getMyRemoteRefrId();
+                        return this.controller.lookupListener(NetworkingService).formIdToServer(this.controller.lookupListener(RemoteServer).getMyRemoteRefrId());
                     },
                     getFormIdInClientFormat: (serversideFormId: number) => {
-                        return remoteIdToLocalId(serversideFormId);
+                        return remoteIdToLocalId(this.controller.lookupListener(NetworkingService).formIdToClient(serversideFormId));
                     },
                     _fn: fn,
                     _eventName: eventName,

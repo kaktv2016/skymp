@@ -17,6 +17,7 @@ import * as skyrimPlatform from "skyrimPlatform";
 import { logError, logTrace } from "../../logging";
 import { SettingsService } from "./settingsService";
 import { ServerJsVerificationService } from "./serverJsVerificationService";
+import { NetworkingService } from './networkingService';
 
 export class GamemodeUpdateService extends ClientListener {
     constructor(private sp: Sp, private controller: CombinedController) {
@@ -34,13 +35,13 @@ export class GamemodeUpdateService extends ClientListener {
             value: undefined,
             _model: undefined,
             getFormIdInServerFormat: (clientsideFormId: number) => {
-                return localIdToRemoteId(clientsideFormId);
+                return this.controller.lookupListener(NetworkingService).formIdToServer(localIdToRemoteId(clientsideFormId));
             },
             getMyFormIdInServerFormat: () => {
-                return this.controller.lookupListener(RemoteServer).getMyRemoteRefrId();
+                return this.controller.lookupListener(NetworkingService).formIdToServer(this.controller.lookupListener(RemoteServer).getMyRemoteRefrId());
             },
             getFormIdInClientFormat: (serversideFormId: number) => {
-                return remoteIdToLocalId(serversideFormId);
+                return remoteIdToLocalId(this.controller.lookupListener(NetworkingService).formIdToClient(serversideFormId));
             },
             get(propName: string) {
                 return (this._model as Record<string, any>)[propName];
@@ -60,13 +61,13 @@ export class GamemodeUpdateService extends ClientListener {
             _view: undefined,
             i: -1,
             getFormIdInServerFormat: (clientsideFormId: number) => {
-                return localIdToRemoteId(clientsideFormId);
+                return this.controller.lookupListener(NetworkingService).formIdToServer(localIdToRemoteId(clientsideFormId));
             },
             getMyFormIdInServerFormat: () => {
-                return this.controller.lookupListener(RemoteServer).getMyRemoteRefrId();
+                return this.controller.lookupListener(NetworkingService).formIdToServer(this.controller.lookupListener(RemoteServer).getMyRemoteRefrId());
             },
             getFormIdInClientFormat: (serversideFormId: number) => {
-                return remoteIdToLocalId(serversideFormId);
+                return remoteIdToLocalId(this.controller.lookupListener(NetworkingService).formIdToClient(serversideFormId));
             },
             get(propName: string) {
                 return (this._model as Record<string, any>)[propName];
