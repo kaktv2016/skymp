@@ -1,11 +1,11 @@
-# Active Frostveil milestone
+﻿# Active Frostveil milestone
 
 ```json
 {
   "schema": 1,
-  "milestone": "launcher-v3-cinematic-ui-motion",
+  "milestone": "launcher-v2-v3-completion-integration",
   "revision": 1,
-  "approvedCommit": "fa243ba5a11f7ff97639a0340ab22ab73b656448",
-  "status": "DEFERRED"
+  "approvedCommit": "35d4fa820aa8baf5f79fc982a08387c603380951",
+  "status": "APPROVED"
 }
 ```
