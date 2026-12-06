@@ -5,16 +5,16 @@ Revision: 1
 
 ## Strategy
 
-Execute all approved internal workstreams (`W00`–`W10`) autonomously under ONE Master Milestone without pausing for per-workstream owner approvals on ordinary engineering tasks inside the approved contract.
+Operate as a unified Gemini Planning and Execution Agent within the active session (per the Owner Execution Environment Override). Once the owner approves this Git-pinned revision (and authorizes deferring `launcher-v2-w02-accounting`), execute all approved internal workstreams (`W00`–`W10`) autonomously without requesting separate owner approvals for ordinary engineering tasks inside the approved contract.
 
-1. **Contract-First Foundation (`W00` -> `W01`):** Verify clean baselines, reconcile the 41-file test inventory, and lock shared TypeScript contracts (`GameLifecycleSnapshot`, `LauncherError`, i18n dictionary, versioned atomic `Settings`, unified `OperationProgress`, and preload/IPC allowlist) before branching parallel streams.
-2. **Controlled Parallel Execution (max 3 concurrent subagents, disjoint write sets):** After `W01` is integrated and green, parallelize independent streams with strictly disjoint file ownership (or isolated Git worktrees):
+1. **Contract-First Foundation (`W00` -> `W01`):** Verify clean baselines via `scripts/ai/preflight.ps1` (Windows PowerShell 5.1 compatible), reconcile the 41-file test inventory, and lock shared TypeScript contracts (`GameLifecycleSnapshot`, `LauncherError`, i18n dictionary, versioned atomic `Settings`, unified `OperationProgress`, and preload/IPC allowlist) before branching parallel streams.
+2. **Controlled Parallel Execution (up to 3 concurrent host-supported subagents on disjoint write sets, or sequential fallback):** After `W01` is integrated and green, execute independent streams with strictly disjoint file ownership (or isolated Git worktrees):
    - Stream 1: `W02` (Game lifecycle monitor, Smart Play, Return/Graceful Close, Crash Suspected) -> `W07` (System Tray, Resource Saver, Settings UI, Accessibility, Desktop extras)
    - Stream 2: `W03` (GraphicsPack trust/hardening, QR/Updater fixes, Onboarding, Retail Restore removal & Dev-panel gating) -> `W04` (Unified Download Manager, Pause/Resume, Bandwidth cap) -> `W05` (Per-File CAS + Tier-2 warm cache + benchmarks) -> `W06` (Pre-download staging)
    - Stream 3: `W08` (Realm status states, reverse-proxy template/tests, Redacted Support Bundle, Community feed, Opt-in Discord RPC) -> `W09` (Pre-public signing/release tooling & operational runbooks)
 3. **Serial Integration & Bounded Repair:** Main Agent owns all shared files (`src/main/index.ts`, `src/preload/index.ts`, `src/shared/contracts.ts`, `src/renderer/main.tsx`, `scripts/smoke.mjs`, `package.json`), integrates completed workstreams serially, and runs the bounded QA loop (`PLAN -> IMPLEMENT -> FOCUSED_TEST -> REVIEW -> REPAIR -> RETEST`, max 3 evidence-driven repair attempts per task before reassessing or recording `BLOCKED` while continuing independent tasks).
 4. **Zero New Servers & Safe Isolation:** All automated verification uses disposable temporary directories, synthetic/test Ed25519 keys, inert Windows process fixtures, ephemeral in-process HTTP servers, and packaged Electron harnesses — NEVER a new SkyMP server or destructive writes to live Skyrim/server directories.
-5. **Context Continuity:** Save and validate a Context Manager checkpoint (`scripts/ai/complete-milestone-boundary.ps1`) at every major workstream/stage boundary and before compaction or chat handoff, reporting progress strictly from verified receipts.
+5. **Durable Context Checkpoints:** Persist schema-compatible JSON checkpoints under `skymp/.local/ai/checkpoints/milestone-launcher-v2-aaa-player-experience/` (matching `CONTEXT_MANAGER.md` fields: `schema`, `revision`, `createdUtc`, `state`, `repositories`, `evidence`) after every major workstream boundary (`T00`, `T01`, wave completions, `T10`, `T11`) and before stopping. Report progress strictly from verified receipts.
 
 ## Tasks
 
@@ -36,33 +36,33 @@ Execute all approved internal workstreams (`W00`–`W10`) autonomously under ONE
 
 ## Skills
 
-Use the existing repository skills in `skymp/.agents/skills/`:
+Read and directly adapt the instructions of the six repository skills in `skymp/.agents/skills/` for Gemini (without assuming Codex skill loaders):
 
-- `frostveil-feature`: Primary implementation loop, scoped diffs, test-first fixes, and safe integration across `W01`–`W09`.
-- `frostveil-context-manager`: Mandatory checkpoint save/validate at every workstream boundary (`T00`, `T01`, parallel waves, `T10`, `T11`) and before any compaction/handoff.
-- `frostveil-debug`: Bounded 3-attempt root-cause diagnosis for Windows process monitoring, NSIS packaging, Electron lifecycle, or flaky test failures.
-- `frostveil-release`: Packaging verification, Ed25519 trust/anti-rollback checks, retail boundary audits, and Gate F artifact hashing (`T09`, `T10`).
-- `frostveil-assets` / `frostveil-native`: Consult only if validating asset path/rights boundaries or verifying `SkyrimSE.exe`/SKSE process identity invariants (no C++/Creation Kit builds in scope).
+- `frostveil-feature` (`skymp/.agents/skills/frostveil-feature/SKILL.md`): Primary implementation loop, scoped diffs, test-first fixes, and safe integration across `W01`–`W09`.
+- `frostveil-context-manager` (`skymp/.agents/skills/frostveil-context-manager/SKILL.md`): Mandatory durable checkpoint save/validate at every workstream boundary (`T00`, `T01`, parallel waves, `T10`, `T11`) and before stopping.
+- `frostveil-debug` (`skymp/.agents/skills/frostveil-debug/SKILL.md`): Bounded 3-attempt root-cause diagnosis for Windows process monitoring, NSIS packaging, Electron lifecycle, or flaky test failures.
+- `frostveil-release` (`skymp/.agents/skills/frostveil-release/SKILL.md`): Packaging verification, Ed25519 trust/anti-rollback checks, retail boundary audits, and Gate F artifact hashing (`T09`, `T10`).
+- `frostveil-assets` / `frostveil-native`: Consult directly if validating asset rights boundaries or `SkyrimSE.exe`/SKSE process identity invariants (no C++/Creation Kit builds in scope).
 
 ## Subagent assignments
 
-Respect `.codex/config.toml` (`max_concurrent_threads_per_session = 3`, `max_depth = 1`). Use custom roles in `skymp/.codex/agents/` (or pass identical role constraints to generic subagents if host lacks named-role dispatch, recording the fallback):
+Do not assume Codex-specific custom agent configs. Use Gemini/Antigravity's actual supported subagents (`define_subagent` / `invoke_subagent`, max 3 concurrent, disjoint write sets, depth 1) when beneficial, or execute engineering, QA, and review sequentially if subagents are unavailable — recording the actual execution mode honestly and never fabricating independent reviews:
 
-- **Main Agent (Coordinator & Integrator):** Owns `T00-baseline`, `T01-contracts`, shared-file integration (`src/main/index.ts`, `src/preload/index.ts`, `src/shared/contracts.ts`, `src/renderer/main.tsx`, `scripts/smoke.mjs`), Git commits/pushes, checkpoints, and final packaging (`T10-integration`).
-- **`frostveil-engineer` (up to 2 concurrent on disjoint write sets / linked worktrees):**
-  - Wave A (after `T01`): Engineer-1 implements `T02-lifecycle`; Engineer-2 implements `T03a-graphics-trust` + `T03b-retail-ux`.
-  - Wave B: Engineer-1 implements `T07-desktop`; Engineer-2 implements `T04-downloads` -> `T05-cas` -> `T06-predownload`; Engineer-3 implements `T08-realm-community` -> `T09-prepublic`.
-- **`frostveil-qa` (1 concurrent during waves and `T10`):** Authors adversarial fixtures (HTTP 416/5xx, zip-slip/symlink, PID reuse, redaction leaks, proxy route denial, CAS v1->v2 interruption/rollback), runs `v0.1.35` vs `v0.2.0-dev` benchmarks, and compiles Gate B/C receipts.
-- **`frostveil-reviewer` (independent Gate D):** Fresh read-only reviewer inspecting integrated diffs, security/trust boundaries, retail dev-panel exclusion, Restore removal vs internal recovery preservation, CAS tamper/rollback safety, and `NO NEW SERVER` compliance at `W03`/`W05` checkpoints and final `T10-integration`.
+- **Main Agent (Unified Coordinator & Integrator):** Owns `T00-baseline`, `T01-contracts`, shared-file integration (`src/main/index.ts`, `src/preload/index.ts`, `src/shared/contracts.ts`, `src/renderer/main.tsx`, `scripts/smoke.mjs`), Git commits, durable checkpoints, and final packaging (`T10-integration`).
+- **Engineering Role (up to 2 concurrent subagents on disjoint write sets / isolated worktrees, or sequential):**
+  - Wave A (after `T01`): Stream 1 implements `T02-lifecycle`; Stream 2 implements `T03a-graphics-trust` + `T03b-retail-ux`.
+  - Wave B: Stream 1 implements `T07-desktop`; Stream 2 implements `T04-downloads` -> `T05-cas` -> `T06-predownload`; Stream 3 implements `T08-realm-community` -> `T09-prepublic`.
+- **QA Role (subagent or dedicated QA pass during waves and `T10`):** Authors adversarial fixtures (HTTP 416/5xx, zip-slip/symlink, PID reuse, redaction leaks, proxy route denial, CAS v1->v2 interruption/rollback), runs `v0.1.35` vs `v0.2.0-dev` benchmarks, and compiles Gate B/C receipts.
+- **Independent Review Role (fresh read-only `research` / reviewer subagent for Gate D):** Fresh reviewer inspecting integrated diffs, security/trust boundaries, retail dev-panel exclusion, Restore removal vs internal recovery preservation, CAS tamper/rollback safety, and `NO NEW SERVER` compliance at `W03`/`W05` checkpoints and final `T10-integration`.
 
 ## Quality gates
 
-Run from `skymp` root via `pwsh -NoProfile -File scripts/ai/...` with `-LauncherRoot ../skyrim-rp-launcher` (or verified worktree path) and private `-EvidenceRoot` outside Git:
+Run from `skymp` root via existing Windows PowerShell 5.1-compatible scripts (`powershell -NoProfile -File scripts/ai/...`, or `pwsh` if installed) with `-LauncherRoot ../skyrim-rp-launcher` (or verified worktree path) and private `-EvidenceRoot` outside Git:
 
-- **Gate A (`preflight.ps1`):** Verify clean pinned Launcher (`c91d97ce...`) and SkyMP checkouts, tool versions, `v0.1.35` installed reference, and zero unintended running game/server mutations.
-- **Gate B (`test-focused.ps1 -Suite Launcher` + task-specific suites):** Typecheck and focused unit/fixture/Playwright tests per task (`T01`–`T09`). Must prove failure reproduction where fixing a defect (`FL-001`, `FL-005`, `FL-006`, `FL-007`, `FL-008`).
-- **Gate C (`test-regression.ps1 -Suite Launcher` + standalone NSIS & smoke):** Full `typecheck`, `build`, all 41+ unit/integration test suites (including restored `.cjs`/`.mjs` tests), `scripts/test-runtime-ui.mjs`, `npm run smoke`, and standalone `real-nsis-update.test.ts` (run isolated to prevent disk I/O contention).
-- **Gate D (Independent Review):** Fresh reviewer signs off on security invariants, zero force-kill, retail build isolation, CAS trust/rollback, privacy redaction, reverse-proxy isolation, and zero new server creation.
+- **Gate A (`scripts/ai/preflight.ps1`):** Verify clean pinned Launcher (`c91d97ce...`) and SkyMP checkouts, tool versions, `v0.1.35` installed reference, and zero unintended running game/server mutations.
+- **Gate B (`scripts/ai/test-focused.ps1 -Suite Launcher` + task-specific suites):** Typecheck and focused unit/fixture/Playwright tests per task (`T01`–`T09`). Must prove failure reproduction where fixing a defect (`FL-001`, `FL-005`, `FL-006`, `FL-007`, `FL-008`).
+- **Gate C (`scripts/ai/test-regression.ps1 -Suite Launcher` + standalone NSIS & smoke):** Full `typecheck`, `build`, all 41+ unit/integration test suites (including restored `.cjs`/`.mjs` tests), `scripts/test-runtime-ui.mjs`, `npm run smoke`, and standalone `real-nsis-update.test.ts` (run isolated to prevent disk I/O contention).
+- **Gate D (Independent Review):** Fresh read-only reviewer subagent signs off on security invariants, zero force-kill, retail build isolation, CAS trust/rollback, privacy redaction, reverse-proxy isolation, and zero new server creation (if run sequentially, record that limitation transparently).
 - **Gate E (Measured Runtime/ABI Verification):** Verify Electron 44 `node:zlib` Zstandard availability, Windows process-monitor CPU/RAM/latency readings, and cold/warm CAS preparation benchmarks against `v0.1.35` baseline.
-- **Gate F (`verify-delivery.ps1 -Suite Launcher`):** Bind clean commit, regression receipts, log SHA-256, and packaged local NSIS dev-candidate SHA-256. Confirm ASAR excludes dev-only fixtures/panels and preserves production Ed25519 public pins.
+- **Gate F (`scripts/ai/verify-delivery.ps1 -Suite Launcher`):** Bind clean commit, regression receipts, log SHA-256, and packaged local NSIS dev-candidate SHA-256. Confirm ASAR excludes dev-only fixtures/panels and preserves production Ed25519 public pins.
 - **Gate G (Owner Acceptance — `T11-owner`):** Single integrated owner session on the named installed candidate build; `PUBLIC_RELEASE_READY` remains gated separately.
