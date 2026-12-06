@@ -1,0 +1,25 @@
+# Frostveil Public Realm Status Reverse Proxy (Caddy Template)
+# Keep SkyMP uiListenHost = "127.0.0.1" permanently.
+# Expose ONLY GET/HEAD /api/status; deny /rpc/*, /metrics, and static data/.
+# NOT DEPLOYED IN THIS MILESTONE — template for future public release only.
+
+status.frostveil.example {
+    @allowedStatus {
+        path /api/status
+        method GET HEAD
+    }
+
+    handle @allowedStatus {
+        header Cache-Control "public, max-age=3"
+        header X-Content-Type-Options "nosniff"
+        reverse_proxy 127.0.0.1:3000 {
+            transport http {
+                read_timeout 3s
+            }
+        }
+    }
+
+    handle {
+        respond "Forbidden" 403
+    }
+}
