@@ -4,8 +4,13 @@ import * as path from 'path';
 import { createStaticFormIdMapping } from './staticFormIdMapping';
 
 declare const __FROSTVEIL_MAIN_PLAY_7777__: boolean;
+declare const __FROSTVEIL_SERVER_HOST__: string | undefined;
+declare const __FROSTVEIL_SERVER_PORT__: number | undefined;
 
-export const mainPlayEndpoint = { host: '127.0.0.1', port: 7777 } as const;
+export const mainPlayEndpoint = {
+  host: typeof __FROSTVEIL_SERVER_HOST__ === 'string' && __FROSTVEIL_SERVER_HOST__ ? __FROSTVEIL_SERVER_HOST__ : '127.0.0.1',
+  port: typeof __FROSTVEIL_SERVER_PORT__ === 'number' && Number.isInteger(__FROSTVEIL_SERVER_PORT__) && __FROSTVEIL_SERVER_PORT__ > 0 ? __FROSTVEIL_SERVER_PORT__ : 7777,
+} as const;
 
 // Main 7777 startup uses this loadOrder, in server index order. The Launcher
 // verifies the selected server and matches the same pins before Prepare.

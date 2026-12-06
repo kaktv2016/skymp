@@ -75,14 +75,20 @@ export const getAggregatedMetrics = async (scampServer?: any): Promise<string> =
   return metrics;
 };
 
+const activeUsers = new Set<number>();
+
+export const getOnlinePlayerCount = (): number => activeUsers.size;
+
 export class MetricsSystem implements System {
   systemName = "MetricsSystem";
 
-  connect(_userId: number, _ctx: SystemContext): void {
+  connect(userId: number, _ctx: SystemContext): void {
+    activeUsers.add(userId);
     connectsCounter.inc();
   }
 
-  disconnect(_userId: number, _ctx: SystemContext): void {
+  disconnect(userId: number, _ctx: SystemContext): void {
+    activeUsers.delete(userId);
     disconnectsCounter.inc();
   }
 }

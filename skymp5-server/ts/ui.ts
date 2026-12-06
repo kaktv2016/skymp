@@ -8,7 +8,9 @@ import * as http from "http";
 import { Settings } from "./settings";
 import Axios from "axios";
 import { AddressInfo } from "net";
-import { register, getAggregatedMetrics, rpcCallsCounter, rpcDurationHistogram } from "./systems/metricsSystem";
+import { register, getAggregatedMetrics, getOnlinePlayerCount, rpcCallsCounter, rpcDurationHistogram } from "./systems/metricsSystem";
+
+const serverStartedAt = Date.now();
 
 let gScampServer: any = null;
 
@@ -27,7 +29,7 @@ const metricsAuthParse = (settings: Settings): void => {
   metricsAuth = { user: authConfig.user, password: authConfig.password };
 }
 
-const createApp = (getOriginPort: () => number) => {
+const createApp = (getOriginPort: () => number, settings: Settings) => {
   const app = new Koa();
   app.use(koaBody.default({ multipart: true }));
 
@@ -48,6 +50,20 @@ const createApp = (getOriginPort: () => number) => {
   router.get(new RegExp("/scripts/.*"), (ctx: any) => ctx.throw(403));
   router.get(new RegExp("\.es[mpl]"), (ctx: any) => ctx.throw(403));
   router.get(new RegExp("\.bsa"), (ctx: any) => ctx.throw(403));
+
+  router.get("/api/status", (ctx: any) => {
+    ctx.set("Cache-Control", "no-store");
+    ctx.set("Content-Type", "application/json");
+    ctx.body = {
+      schemaVersion: 1,
+      online: true,
+      name: settings.name || "Frostveil RP",
+      players: getOnlinePlayerCount(),
+      maxPlayers: settings.maxPlayers,
+      gamePort: settings.port,
+      uptimeSeconds: Math.max(0, Math.floor((Date.now() - serverStartedAt) / 1000)),
+    };
+  });
 
   router.post("/rpc/:rpcClassName", (ctx: any) => {
     const { rpcClassName } = ctx.params;
@@ -110,7 +126,7 @@ export const main = (settings: Settings): void => {
 
       const state = { port: 0 };
 
-      const appStatic = createApp(() => state.port);
+      const appStatic = createApp(() => state.port, settings);
       const srv = http.createServer(appStatic.callback());
       srv.listen(0, () => {
         const { port } = srv.address() as AddressInfo;
@@ -133,7 +149,7 @@ export const main = (settings: Settings): void => {
       });
     })
     .catch(() => {
-      const app = createApp(() => uiPort);
+      const app = createApp(() => uiPort, settings);
       console.log(`Server resources folder is listening on ${uiPort}`);
       const server = http.createServer(app.callback());
       server.listen(uiPort, uiListenHost);

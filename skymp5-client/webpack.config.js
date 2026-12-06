@@ -19,6 +19,8 @@ const entryPoint = './src/index.ts'
 // If no existing folder path is found to the Skyrim folder, an error is displayed and the webpack is canceled. 
 const plugins = [new DefinePlugin({
     __FROSTVEIL_MAIN_PLAY_7777__: JSON.stringify(process.env.FROSTVEIL_MAIN_PLAY_7777 === '1'),
+    __FROSTVEIL_SERVER_HOST__: JSON.stringify(process.env.FROSTVEIL_SERVER_HOST || '127.0.0.1'),
+    __FROSTVEIL_SERVER_PORT__: JSON.stringify(Number(process.env.FROSTVEIL_SERVER_PORT || 7777)),
 })];
 if (process.env['DEPLOY_PLUGIN']?.includes('true')) {
     // Get the path to the Skyrim folder from skyrim.json and the SKYRIMPATH environment variable, if configured.
