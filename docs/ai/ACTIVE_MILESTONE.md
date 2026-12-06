@@ -3,9 +3,9 @@
 ```json
 {
   "schema": 1,
-  "milestone": "launcher-v2-w02-accounting",
+  "milestone": "launcher-v2-aaa-player-experience",
   "revision": 1,
-  "approvedCommit": "5d0a6abf9ecbfa38ab4f14193ed847fb1a92e307",
-  "status": "DEFERRED"
+  "approvedCommit": "2b5081f0baba9e7dd28cbee81a078b0e537fbc70",
+  "status": "APPROVED"
 }
 ```
