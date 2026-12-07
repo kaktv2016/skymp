@@ -50,6 +50,15 @@ One consolidated Gate G session on the single integrated installed local NSIS ca
 12. **`G-12` Native Windows Notifications & Optional Start with Windows:** Verify completion notification fires when enabled (and stays silent while Skyrim runs); optionally toggle `Start with Windows` (confirm HKCU Run entry when ON and clean removal when OFF/uninstalled).
 13. **`G-13` External Production Infrastructure (Tracked Separately — `PRODUCTION_INFRA_PENDING` / `PUBLIC_RELEASE_READY`):** Separate post-milestone authorization required for metadata renewal before Dec 12–13, 2026 UTC, EV/Trusted Signing certificate, live R2 signed graphics/CAS publishing, public HTTPS `/api/status` proxy, live `frostveil-news.json`, official Discord App ID, and fresh Windows 11 SmartScreen verification.
 
+## Owner Acceptance Round 1 Result (`ba59750f`) & Authorized Repair Scope (`fe383bff`)
+
+- **Historical Owner Result on `ba59750f` (SHA-256 `0854E543...`):** `18 / 21` manual acceptance checks **PASSED** (core Smart Play, existing server connectivity, System Tray, red confirmed graceful Close Game, Settings persistence, TH/EN localization, downloads, CAS staging, diagnostics/Support Bundle, and data preservation). `3 / 21` checks failed:
+  1. `G-02` Startup Animation: **FAIL** (empty gray Electron window appeared before startup animation).
+  2. `G-02` Cinematic Background: **PARTIAL FAIL** (Aurora and Fog not visually noticeable; page transitions and Explore More **PASS**).
+  3. `G-04` Return to Game: **FAIL** (Windows foreground focus bug).
+- **Authorized Scope Adjustment (`R03`):** **`Return to Game` = `REMOVED_BY_OWNER`** — explicitly removed by owner authorization (renderer button, Tray item, Main IPC, Preload API, shared contracts/errors/i18n, and Win32 focus helper removed; shared process detection, duplicate-launch prevention, red confirmed `WM_CLOSE`, auto-restore, and no-false-crash logic preserved). Do NOT mark Return to Game as passing.
+- **Repaired Candidate (`fe383bff`, SHA-256 `34E0E482C21E6A069CAEB6413D33782C1CD5F782DC79242BF516A070C2E69B55`):** `AUTO_VERIFIED` + `STAGING_INTEGRATION_VERIFIED` + **`OWNER_PENDING`** for focused owner retest of `R01` (immediate branded startup splash), `R02` (Aurora & Fog across wallpapers), `R03` (Return to Game removed + red Close Game preserved), and directly affected regression checks.
+
 ## Definition of Done
 
 1. **Automated & Staging Completion (`AUTO_VERIFIED` + `STAGING_INTEGRATION_VERIFIED` / `OWNER_PENDING`):** Tasks `T00`–`T07` and criteria `AC-01`–`AC-07` pass on clean committed sources with real measured benchmarks, fresh independent Gate D review `PASS`, Gate F packaged local NSIS SHA-256, updated SkyMP `docs/ai/*`, Thai `FROSTVEIL_LAUNCHER_V2_V3_FINAL_INTEGRATION_REPORT.md`, and saved Context Manager checkpoint.
