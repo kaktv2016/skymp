@@ -11,8 +11,19 @@
 7. **`CAS-A7` Security, Regression & Packaging:** Gate C PASS, Playwright PASS, Gate D Independent Security Review PASS, Gate F PASS on updated local NSIS installer (`--publish never`), ASAR audit clean, `PUBLIC_RELEASE_READY: false`, `NO NEW SKYMP SERVER`.
 8. **`CAS-A8` Final Thai Delivery Report:** `FROSTVEIL_CAS_R2_MIGRATION_FINAL_REPORT.md` generated in Thai with real measurements (no synthetic fixture ratios substituted for real Modpack numbers), exact R2 before/peak/after usage, deletion receipt, and owner acceptance checklist.
 
-## Owner Checks (`OWNER_PENDING` after automated & live R2 completion)
+## Observed Verification Record (2026-12-07 Asia/Bangkok)
 
-1. **`OC-CAS-01`:** Install updated local NSIS candidate (`perMachine: false`) over existing installation; confirm settings/backups preserved.
-2. **`OC-CAS-02`:** Press **Play** on existing verified Skyrim installation -> confirm CAS reuses existing files (near-zero download, fast warm verify) and launches Skyrim + connects to existing server cleanly.
-3. **`OC-CAS-03`:** Review `FROSTVEIL_CAS_R2_MIGRATION_FINAL_REPORT.md` (R2 before/after storage, deleted objects receipt, retained rollback/runtime objects, and future incremental publish instructions).
+- **`CAS-A1` Pre-Migration R2 Inventory:** `AUTO_VERIFIED` — `cas-01-pre-migration-inventory.json` (`52` objects, `9,668,769,250 B` / `9,220.86 MiB`).
+- **`CAS-A2` Live R2 CAS Publication:** `LIVE_R2_VERIFIED` — `cas-02-r2-upload-receipt.json` (`6,636` unique blobs / `7,574,032,656 B`, `frostveil-modpack-1.0.22.manifest.json` `3,944,786 B`, `cas/latest.json` `333 B`, Ed25519 key `frostveil-modpack-publisher-20261016`, `0` restricted core files, `0` secret leaks).
+- **`CAS-A3` Real R2 CAS Activation:** `AUTO_VERIFIED` — `66c17321` (`PRODUCTION_CAS_CONFIG.enabled: true`, HTTPS R2 `/cas/`, pinned public key, `allowTestKeys: false`, `allowLoopbackHttp: false`, `allowLegacyFallback: false`).
+- **`CAS-A4` Existing Installation Migration Reuse:** `LIVE_R2_VERIFIED` — `T1` (`7,391/7,391` reused on real Skyrim read-only, `0 B` downloaded) + `T3` (`15` reused, `2` fetched = `829 B`, player saves/INIs preserved).
+- **`CAS-A5` Live R2 Incremental Updates, Repair & Pre-Download:** `LIVE_R2_VERIFIED` — `T2`–`T10` (`10/10 PASS` in `cas-04-05-live-verification.json`).
+- **`CAS-A6` Manifest-Aware R2 GC & Post-GC Integrity:** `LIVE_R2_VERIFIED` — `cas-06-deletion-receipt.json` (`79` obsolete objects / `9,252.09 MiB` deleted, `0` errors) + `cas-06-post-gc-verify.json` (`6,640` objects / `7,229.73 MiB`, `6,636/6,636` active blobs + `runtime/steam-1170.json` + client pin verified).
+- **`CAS-A7` Security, Regression & Packaging:** `AUTO_VERIFIED` — Gate C `frostveil-C-4a258478` (`649/649` exit 0), Playwright `4/4` PASS, Gate D `e1034b68` (`PASS_WITH_NOTES` -> 4/4 notes resolved), Gate F `frostveil-F-7d09f0c5` (exit 0 on `SkyrimRPLauncher-0.2.0-x64-local.exe` SHA-256 `6022ADF7...BEC10BF`), ASAR audit clean, `PUBLIC_RELEASE_READY: false`, `NO NEW SKYMP SERVER`.
+- **`CAS-A8` Final Thai Delivery Report:** `AUTO_VERIFIED` — `FROSTVEIL_CAS_R2_MIGRATION_FINAL_REPORT.md`.
+
+## Owner Checks (`OWNER_PENDING`)
+
+1. **`OC-CAS-01` (`OWNER_PENDING`):** Install updated local NSIS candidate (`perMachine: false`, SHA-256 `6022ADF7...BEC10BF`) over existing installation; confirm settings/backups preserved.
+2. **`OC-CAS-02` (`OWNER_PENDING`):** Press **Play** on existing verified Skyrim installation -> confirm CAS reuses existing files (near-zero download, fast warm verify) and launches Skyrim + connects to existing server cleanly.
+3. **`OC-CAS-03` (`OWNER_PENDING`):** Review `FROSTVEIL_CAS_R2_MIGRATION_FINAL_REPORT.md` (R2 before/after storage, deleted objects receipt, retained rollback/runtime objects, and future incremental publish instructions).
