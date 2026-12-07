@@ -1,5 +1,9 @@
 import {DialogueRuntime,DialogueStore} from './modules/dialogue/dialogue-runtime';
 import {dialogueSources} from './client/dialogue';
+import {npcStudioSources} from './client/npc-studio';
+import {NpcItemCatalog} from './modules/npc/item-catalog';
+import {NpcPresetStore} from './modules/npc/preset-store';
+import {NpcStudioRuntime,STUDIO_EVENT,STUDIO_PROPERTY} from './modules/npc/studio-runtime';
 import {developmentIdentitySources} from './client/development-identity';
 import {DevelopmentIdentity,DevelopmentIdentitySpec} from './modules/npc/development-identity';
 import {courierProgressionConfig} from './config/courier-progression';
@@ -32,7 +36,7 @@ import {EditorAuthority} from './modules/dialogue/editor-authority';
 import {EditorHttpServer,loadEditorAssets} from './modules/dialogue/editor-http';
 import {NpcManagementService} from './modules/npc/management-service';
 
-export interface RuntimeOptions { scheduler?: Scheduler; logger?: Logger; chat?: false | (Partial<ChatConfig> & { now?: () => number }); profile?:Partial<ProfileLimits>&{now?:()=>number}; dice?: Partial<DiceSettings> & { rng?: DiceRng }; courier?: CourierOptions; economy?:EconomyOptions;admin?:AdminOptions; npc?:{storageRoot:string;templateOptions?:NpcOptions;developmentIdentity?:{spec:DevelopmentIdentitySpec;verifyProfile:()=>boolean}}; blueprintEditor?:{storageRoot:string;assetsRoot:string;port?:number}; npcManagement?:{assetsRoot:string;port?:number;verifyIntegrity:()=>void;closeAssetLibrary?:()=>void;assetLibrary?:(op:string,input:unknown,principal:{actor:ReturnType<typeof actorId>;principal:string;identity:string},assertLive:()=>void)=>unknown}; }
+export interface RuntimeOptions { scheduler?: Scheduler; logger?: Logger; chat?: false | (Partial<ChatConfig> & { now?: () => number }); profile?:Partial<ProfileLimits>&{now?:()=>number}; dice?: Partial<DiceSettings> & { rng?: DiceRng }; courier?: CourierOptions; economy?:EconomyOptions;admin?:AdminOptions; npc?:{storageRoot:string;presetStorageRoot?:string;blueprintStorageRoot?:string;templateOptions?:NpcOptions;developmentIdentity?:{spec:DevelopmentIdentitySpec;verifyProfile:()=>boolean}}; blueprintEditor?:{storageRoot:string;assetsRoot:string;port?:number}; npcManagement?:{assetsRoot:string;port?:number;verifyIntegrity:()=>void;closeAssetLibrary?:()=>void;assetLibrary?:(op:string,input:unknown,principal:{actor:ReturnType<typeof actorId>;principal:string;identity:string},assertLive:()=>void)=>unknown}; }
 export function createRuntime(rawMp: unknown, options: RuntimeOptions = {}) {
   let npcIdentityReady:(actor:number)=>boolean=()=>false;
   let invalidateNpcIdentity:()=>void=()=>{};
@@ -108,7 +112,13 @@ export function createRuntime(rawMp: unknown, options: RuntimeOptions = {}) {
         if((rawMp as any).get(0,'combatVetoVersion')!==1)throw Error('NPC protection requires verified native combat veto version 1');
         scope.defer(events.registerVeto('onHitAttempt',(aggressor,target)=>npc.permitsHit(aggressor,target)));
         scope.defer(()=>npc.stop());if(!proof)npc.start();
+        let openStudio:((actor:ReturnType<typeof actorId>)=>boolean)|undefined;
         scope.defer(commands.register('npc',(ctx,args)=>{
+          if(args[0]==='studio'&&args.length===1){
+            if(!admin.state(ctx.actorId))return {ok:false,code:'ADMIN_REQUIRED',message:'Admin permission required'};
+            if(!openStudio||!openStudio(ctx.actorId))return {ok:false,code:'NPC_REJECTED',message:'NPC Studio unavailable; check server log'};
+            return {ok:true,data:{systemMessage:'Opening Frostveil Live NPC Studio (F8 to toggle)'}};
+          }
           if(args[0]==='manage'){
             try{if(args.length!==1||!managementGrant)throw Error('NPC management unavailable');return {ok:true,data:{systemMessage:managementGrant(ctx.actorId)}};}catch{return {ok:false,code:'ADMIN_REQUIRED',message:'Verified development admin session required'};}
           }
@@ -145,14 +155,40 @@ export function createRuntime(rawMp: unknown, options: RuntimeOptions = {}) {
         const store=new DialogueStore(options.npc!.storageRoot+'-dialogues',routes,permits);
         scope.defer(()=>store.close());const graph=store.load();
         native.makeProperty('frostveilDialogue',{isVisibleByOwner:true,isVisibleByNeighbors:false,updateOwner:sources.owner,updateNeighbor:''});
-        const blueprints=options.blueprintEditor?new BlueprintStore(options.blueprintEditor.storageRoot,routes,permits,graph):undefined;
+        const blueprintRoot=options.blueprintEditor?.storageRoot??options.npc!.blueprintStorageRoot;
+        const blueprints=blueprintRoot?new BlueprintStore(blueprintRoot,routes,permits,graph):undefined;
         if(blueprints)scope.defer(()=>blueprints.close());
-        const dialogue=new DialogueRuntime(adapter,graph,id=>npc.lookup(id),(a,args)=>economy?economy.execute(a,args):courier.execute(a,args),(a,value)=>native.set(a,'frostveilDialogue',value),Date.now,id=>blueprints?.forNpc(id)??graph);
+        const dialogue=new DialogueRuntime(adapter,graph,id=>npc.lookup(id),(a,args)=>economy?economy.execute(a,args):courier.execute(a,args),(a,value)=>native.set(a,'frostveilDialogue',value),Date.now,id=>{const assigned=blueprints?.forNpc(id);if(assigned)return assigned;const target=npc.lookup(id);return target&&target.template==='clerk'?graph:undefined;});
         scope.defer(()=>dialogue.clear());
         if(typeof native.on==='function'){let active=true;const connection=(user:unknown)=>{if(active)dialogue.connectionEvent(user);};native.on('connect',connection);native.on('disconnect',connection);scope.defer(()=>{active=false;});}
         scope.defer(events.register('_frostveilDialogue',(sender,packet,...extra)=>{if(extra.length)return;try{dialogue.receive(actorId(sender),packet);}catch{logger.error('[rp-dialogue] rejected invalid sender');}}));
         native.makeEventSource('_frostveilDialogue',sources.event);
         scope.defer(scheduler.every(250,()=>dialogue.prune()));
+
+        // Frostveil In-Game Live NPC Studio (G3.0)
+        const presetStore=new NpcPresetStore(options.npc!.presetStorageRoot??(options.npc!.storageRoot+'-presets'));
+        scope.defer(()=>presetStore.close());
+        const itemCatalog=new NpcItemCatalog(native);
+        const studio=new NpcStudioRuntime({
+          adapter,
+          npc,
+          catalog:itemCatalog,
+          presets:presetStore,
+          allowed:a=>admin.state(a)!==null,
+          principal:a=>admin.principal(a),
+          publish:(a,value)=>native.set(a,STUDIO_PROPERTY,value),
+          log:logger.info,
+          ...(blueprints?{blueprints}:{}),
+        });
+        openStudio=actor=>studio.openForActor(actor);
+        scope.defer(()=>{openStudio=undefined;studio.clear();});
+        const studioSrc=npcStudioSources();
+        native.makeProperty(STUDIO_PROPERTY,{isVisibleByOwner:true,isVisibleByNeighbors:false,updateOwner:studioSrc.owner,updateNeighbor:''});
+        scope.defer(events.register(STUDIO_EVENT,(sender,packet,...extra)=>{if(extra.length)return;try{studio.receive(actorId(sender),packet);}catch{logger.error('[rp-npc-studio] rejected invalid sender');}}));
+        native.makeEventSource(STUDIO_EVENT,studioSrc.event);
+        if(typeof native.on==='function'){let active=true;const onConn=(user:unknown)=>{if(active)studio.connectionEvent(user);};native.on('connect',onConn);native.on('disconnect',onConn);scope.defer(()=>{active=false;});}
+        scope.defer(scheduler.every(500,()=>studio.prune()));
+        logger.info(`[rp-npc-studio] ready templates=${npc.listStudioTemplates().length} catalogItems=${itemCatalog.size}`);
         if(options.blueprintEditor){
           if(!options.admin?.authorize)throw Error('Blueprint editor requires verified server admin authority');
           const authority=new EditorAuthority(actor=>{

@@ -37,7 +37,7 @@ if (globals.mp !== undefined) {
     const assetsRoot=process.env.FROSTVEIL_BLUEPRINT_ASSETS?path.resolve(process.env.FROSTVEIL_BLUEPRINT_ASSETS):fs.existsSync(packagedAssets)?packagedAssets:path.resolve(path.dirname(path.dirname(config.gamemodePath)),'blueprint-editor','dist');
     editorOptions={storageRoot:'rp-blueprints',assetsRoot,port:Number(portText)};
   }
-  const runtime = createRuntime(globals.mp,{npc:{storageRoot:'rp-npcs'},economy:{storageRoot:'rp-economy'},...(authority?{admin:{authorize:authority.authorize}}:{}),...(editorOptions?{blueprintEditor:editorOptions}:{}),...(preview?{courier:{...courierConfig,development:true,beaconPreview:true}}:{})});
+  const runtime = createRuntime(globals.mp,{npc:{storageRoot:'rp-npcs',presetStorageRoot:'rp-npc-presets',blueprintStorageRoot:'rp-blueprints'},economy:{storageRoot:'rp-economy'},...(authority?{admin:{authorize:authority.authorize}}:{}),...(editorOptions?{blueprintEditor:editorOptions}:{}),...(preview?{courier:{...courierConfig,development:true,beaconPreview:true}}:{})});
   globals[key] = runtime;
   runtime.start().then(() => {
     console.log(blueprintEditor?'[rp] Phase 2.1/2.2 foundation and Blueprint Studio ready':'[rp] Phase 2.1 foundation ready; Phase 2.2 chat transport registered; in-game verification pending');

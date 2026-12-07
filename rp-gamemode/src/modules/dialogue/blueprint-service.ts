@@ -4,7 +4,18 @@ import type { Layout } from './blueprint-store';
 import { BlueprintStore } from './blueprint-store';
 import { previewDialogue } from './preview';
 
-export interface EditorNpc { id: string; name: string; enabled: boolean; deleted: boolean; }
+export interface EditorNpc {
+  id: string;
+  name: string;
+  enabled: boolean;
+  deleted: boolean;
+  template?: string;
+  isLegacy?: boolean;
+  supportsAppearance?: boolean;
+  equipmentCount?: number;
+  animationId?: string;
+  dialogueGraphId?: string | null;
+}
 export interface EditorOption { id: string; label: string; }
 type OptionInput = string | EditorOption;
 const options = (items: readonly OptionInput[]): EditorOption[] => items.map(item =>
@@ -31,7 +42,10 @@ export class BlueprintService {
       if (Object.keys(input).length) throw Error('Invalid catalog fields');
       return {
         graphs: this.store.list(),
-        npcs: this.npcs().filter(n => n.enabled && !n.deleted),
+        npcs: this.npcs().filter(n => n.enabled && !n.deleted).map(n => ({
+          ...n,
+          dialogueGraphId: this.store.assignmentOf(n.id),
+        })),
         routes: this.routeOptions,
         permits: this.permitOptions,
         routeIds: this.routeIds,
@@ -115,7 +129,7 @@ export class BlueprintService {
     const fields: Record<string, string[]> = {
       validate: ['graph'], preview: ['graph', 'choices', 'activeCourier'],
       publish: ['id', 'draftRevision', 'version'], rollback: ['id', 'targetVersion', 'version'],
-      assign: ['npc', 'id', 'revision']
+      assign: ['npc', 'id', 'revision'], unassign: ['npc', 'revision']
     };
     if (!Object.hasOwn(fields, operation) || keys !== fields[operation]!.slice().sort().join(',')) {
       throw Error('Invalid operation fields');
@@ -129,6 +143,11 @@ export class BlueprintService {
         const eligible = this.npcs().some(n => n.id === input.npc && n.enabled && !n.deleted);
         if (!eligible) throw Error('NPC is not eligible');
         return { revision: this.store.assign(input.npc as string, input.id as string, input.revision as number, author) };
+      }
+      case 'unassign': {
+        const eligible = this.npcs().some(n => n.id === input.npc && n.enabled && !n.deleted);
+        if (!eligible) throw Error('NPC is not eligible');
+        return { revision: this.store.unassign(input.npc as string, input.revision as number, author) };
       }
       default: throw Error('Unsupported editor operation');
     }

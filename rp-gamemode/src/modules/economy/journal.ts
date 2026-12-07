@@ -6,7 +6,7 @@ import {writerProcess, type WriterProcess} from './writer-process';
 const LIMIT=16*1024*1024;
 function hash(value:string){return createHash('sha256').update(value).digest('hex');}
 function noLinks(file:string){let current=path.parse(path.resolve(file)).root;for(const part of path.resolve(file).slice(current.length).split(path.sep).filter(Boolean)){current=path.join(current,part);if(fs.lstatSync(current).isSymbolicLink())throw Error('Journal redirected path');}}
-function regular(file:string){noLinks(file);const s=fs.lstatSync(file);if(!s.isFile()||s.nlink!==1||s.size>LIMIT)throw Error('Unsafe journal file');return s;}
+ function regular(file:string,limit=LIMIT){noLinks(file);const s=fs.lstatSync(file);if(!s.isFile()||s.nlink!==1||s.size>limit)throw Error('Unsafe journal file');return s;}
 function decode(bytes:Buffer){
  const end=bytes.lastIndexOf(10)+1;if(!end)throw Error('Initialized economy journal has no committed prefix; manual recovery required');
  let state:unknown,seq=0,previous='0'.repeat(64);
@@ -21,7 +21,7 @@ function decode(bytes:Buffer){
 export class EconomyJournal {
  private root?:string;private identity?:string;private token:string|undefined;private closed=false;
  private latest=new Map<string,{seq:number;hash:string}>();
- constructor(private readonly directory:string,private readonly fault?:(point:string)=>void,private readonly inspectWriter:(pid:number)=>WriterProcess=writerProcess){}
+ constructor(private readonly directory:string,private readonly fault?:(point:string)=>void,private readonly inspectWriter:(pid:number)=>WriterProcess=writerProcess,private readonly maxRecordBytes=64*1024,private readonly maxFileBytes=LIMIT){}
  private open(){
   if(this.closed)throw Error('Journal closed');
   if(!this.root){
@@ -58,12 +58,12 @@ export class EconomyJournal {
  peek(key:string):unknown|null {
   if(this.closed)throw Error('Journal closed');if(!/^[a-f0-9]{64}$/.test(key))throw Error('Invalid character journal key');
   const directory=path.join(path.resolve(this.directory),key);if(!fs.existsSync(directory))return null;
-  const file=path.join(directory,'journal.jsonl');regular(file);return decode(fs.readFileSync(file)).state;
+  const file=path.join(directory,'journal.jsonl');regular(file,this.maxFileBytes);return decode(fs.readFileSync(file)).state;
  }
  read(key:string):unknown|null {
   const file=this.target(key),directory=path.dirname(file);this.latest.delete(key);
   if(!fs.existsSync(directory))return null;
-  noLinks(directory);regular(file);const bytes=fs.readFileSync(file),{end,seq,previous,state}=decode(bytes);
+  noLinks(directory);regular(file,this.maxFileBytes);const bytes=fs.readFileSync(file),{end,seq,previous,state}=decode(bytes);
   // A previous append may have written the newline and then failed fsync. Flush
   // even a complete prefix before exposing/acknowledging its recovered balance.
   const fd=fs.openSync(file,'r+');try{if(end!==bytes.length)fs.ftruncateSync(fd,end);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
@@ -71,9 +71,9 @@ export class EconomyJournal {
  }
  append(key:string,state:unknown){
   const current=this.read(key),file=this.target(key),last=this.latest.get(key),body=JSON.stringify({seq:(last?.seq??0)+1,previous:last?.hash??'0'.repeat(64),state});
-  if(body.length>64*1024)throw Error('Economy record too large');const line=JSON.stringify({body,hash:hash(body)})+'\n';
+  if(body.length>this.maxRecordBytes)throw Error('Economy record too large');const line=JSON.stringify({body,hash:hash(body)})+'\n';
   this.fault?.('before-write');if(current===null)fs.mkdirSync(path.dirname(file));
-  const exists=fs.existsSync(file);if(exists&&regular(file).size+Buffer.byteLength(line)>LIMIT)throw Error('Economy journal capacity reached; maintenance required');
+  const exists=fs.existsSync(file);if(exists&&regular(file,this.maxFileBytes).size+Buffer.byteLength(line)>this.maxFileBytes)throw Error('Economy journal capacity reached; maintenance required');
   const fd=fs.openSync(file,exists?'a':'wx',0o600);
   try{const bytes=Buffer.from(line),half=Math.floor(bytes.length/2);fs.writeFileSync(fd,bytes.subarray(0,half));this.fault?.('partial-write');fs.writeFileSync(fd,bytes.subarray(half));fs.fsyncSync(fd);this.fault?.('after-sync');}finally{fs.closeSync(fd);}
  }

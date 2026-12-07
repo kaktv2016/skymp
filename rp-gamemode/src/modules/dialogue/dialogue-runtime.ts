@@ -21,7 +21,7 @@ export class DialogueStore{
  update(value:unknown){const g=validateGraph(value,this.routes,this.permits);if(!this.graph||g.id!==this.graph.id||g.version<=this.graph.version)throw Error('Graph version must increase');this.journal.append(this.key,g);this.graph=g;}
  close(){this.journal.close();}
 }
-interface Npc {id:string;name:string;formId:number|null;enabled:boolean;deleted:boolean;location:{cell:string;pos:readonly number[]};}
+interface Npc {id:string;name:string;template?:string;formId:number|null;enabled:boolean;deleted:boolean;location:{cell:string;pos:readonly number[]};}
 interface Conversation {graph:Graph;identity:string;npc:string;token:string;node:string;expires:number;text:string;}
 export class DialogueRuntime{
  private sessions=new Map<ActorId,Conversation>();private opened=new Map<ActorId,number>();
@@ -39,7 +39,9 @@ export class DialogueRuntime{
   if(Object.keys(p).sort().join(',')!=='npc,op'||!Number.isSafeInteger(p.npc)||this.now()-(this.opened.get(actor)??-Infinity)<750)return false;
   this.opened.set(actor,this.now());const npc=this.lookup(p.npc);if(!npc||!this.valid(actor,npc))return false;
   // Copy at open so publication and later authoring cannot mutate a live session.
-  const graph=structuredClone(this.graphForNpc?.(npc.id)??this.graph);
+  const resolvedGraph=this.graphForNpc?this.graphForNpc(npc.id):(npc.template===undefined||npc.template==='clerk'?this.graph:undefined);
+  if(!resolvedGraph)return false;
+  const graph=structuredClone(resolvedGraph);
   this.sessions.set(actor,{graph,identity,npc:npc.id,token:randomUUID(),node:graph.entry,expires:this.now()+60000,text:''});return this.advance(actor);
  }
  const c=this.sessions.get(actor),npc=c&&this.lookup(c.npc);

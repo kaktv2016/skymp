@@ -16,7 +16,7 @@ const clone=<T>(v:T):T=>structuredClone(v);
 export class BlueprintStore {
  private journal:EconomyJournal;private catalog:Catalog;
  constructor(directory:string,private routes:readonly string[],private permits:readonly string[],seed:Graph,private now=Date.now){
-  this.journal=new EconomyJournal(directory);
+  this.journal=new EconomyJournal(directory,undefined,undefined,256*1024);
   try {
   const saved=this.journal.read(key('catalog')) as Catalog|null;
   if(saved){this.validateCatalog(saved);this.catalog=saved;}
@@ -29,7 +29,7 @@ export class BlueprintStore {
   return clone(layout as Layout);
  }
  private validateCatalog(c:Catalog){
-  if(!c||Object.keys(c).sort().join(',')!=='assignments,drafts,graphs,revision,schema'||c.schema!==1||!Number.isSafeInteger(c.revision)||c.revision<0||!Array.isArray(c.drafts)||c.drafts.length>64||new Set(c.drafts).size!==c.drafts.length||c.drafts.some(id=>!validId(id))||!c.graphs||Array.isArray(c.graphs)||!c.assignments||Array.isArray(c.assignments)||Object.keys(c.graphs).length>64||Object.keys(c.assignments).length>64)throw Error('Invalid blueprint catalog');
+  if(!c||Object.keys(c).sort().join(',')!=='assignments,drafts,graphs,revision,schema'||c.schema!==1||!Number.isSafeInteger(c.revision)||c.revision<0||!Array.isArray(c.drafts)||c.drafts.length>64||new Set(c.drafts).size!==c.drafts.length||c.drafts.some(id=>!validId(id))||!c.graphs||Array.isArray(c.graphs)||!c.assignments||Array.isArray(c.assignments)||Object.keys(c.graphs).length>64||Object.keys(c.assignments).length>256)throw Error('Invalid blueprint catalog');
   for(const [id,item]of Object.entries(c.graphs)){
    if(!validId(id)||!item||Object.keys(item).join(',')!=='versions'||!Array.isArray(item.versions)||!item.versions.length||item.versions.length>100)throw Error('Invalid graph history');
    let previous=0;
@@ -39,10 +39,11 @@ export class BlueprintStore {
   for(const [npc,id]of Object.entries(c.assignments))if(!npc||npc.length>64||['constructor','prototype','__proto__'].includes(npc)||!validId(id)||!Object.hasOwn(c.graphs,id))throw Error('Invalid stored NPC assignment');
  }
  private author(author:string){if(typeof author!=='string'||!author||author.length>200)throw Error('Invalid author');}
- private commit(next:Catalog){if(Buffer.byteLength(JSON.stringify(next))>60000)throw Error('Blueprint catalog capacity reached');this.journal.append(key('catalog'),next);this.catalog=next;}
+ private commit(next:Catalog){if(Buffer.byteLength(JSON.stringify(next))>120000)throw Error('Blueprint catalog capacity reached');this.journal.append(key('catalog'),next);this.catalog=next;}
  private checkId(id:string){if(!validId(id))throw Error('Invalid graph ID');}
  list(){return [...new Set([...Object.keys(this.catalog.graphs),...this.catalog.drafts])].map(id=>({id,version:this.catalog.graphs[id]?.versions.at(-1)?.version??0,draftRevision:this.draft(id)?.revision??0}));}
  assignedNpcs(id:string){return Object.entries(this.catalog.assignments).filter(([,g])=>g===id).map(([npc])=>npc);}
+ assignmentOf(npcId:string):string|null{return Object.hasOwn(this.catalog.assignments,npcId)?this.catalog.assignments[npcId]!:null;}
  revision(){return this.catalog.revision;}
  published(id:string):Graph {this.checkId(id);const v=this.catalog.graphs[id]?.versions.at(-1);if(!v)throw Error('Unknown graph');return this.version(id,v.version);}
  private version(id:string,version:number){const g=this.journal.peek(key('version:'+id+':'+version));if(!g)throw Error('Published graph unavailable');return validateGraph(g,this.routes,this.permits);}
@@ -105,7 +106,8 @@ export class BlueprintStore {
   this.commit(next);return clone(graph);
  }
  rollback(id:string,version:number,expectedVersion:number,author:string){if(!this.history(id).some(v=>v.version===version))throw Error('Unknown history version');const snap=this.versionSnapshot(id,version);return this.publishGraph(snap.graph,expectedVersion,author,version,{layout:snap.layout,presentation:snap.presentation});}
- assign(npcId:string,graphId:string,expectedRevision:number,author:string){this.author(author);if(typeof npcId!=='string'||!npcId||['constructor','prototype','__proto__'].includes(npcId)||npcId.length>64||Object.keys(this.catalog.assignments).length>=64&&!this.catalog.assignments[npcId])throw Error('Invalid NPC assignment');this.published(graphId);if(expectedRevision!==this.catalog.revision)throw Error('Assignment revision conflict');const next=clone(this.catalog);next.revision++;next.assignments[npcId]=graphId;this.commit(next);return next.revision;}
- forNpc(npcId:string){const id=this.catalog.assignments[npcId];return id?this.published(id):undefined;}
+ assign(npcId:string,graphId:string,expectedRevision:number,author:string){this.author(author);if(typeof npcId!=='string'||!npcId||['constructor','prototype','__proto__'].includes(npcId)||npcId.length>64||Object.keys(this.catalog.assignments).length>=256&&!this.catalog.assignments[npcId])throw Error('Invalid NPC assignment');this.published(graphId);if(expectedRevision!==this.catalog.revision)throw Error('Assignment revision conflict');const next=clone(this.catalog);next.revision++;next.assignments[npcId]=graphId;this.commit(next);return next.revision;}
+ unassign(npcId:string,expectedRevision:number,author:string){this.author(author);if(typeof npcId!=='string'||!npcId||['constructor','prototype','__proto__'].includes(npcId)||npcId.length>64)throw Error('Invalid NPC assignment');if(expectedRevision!==this.catalog.revision)throw Error('Assignment revision conflict');if(!Object.hasOwn(this.catalog.assignments,npcId))return this.catalog.revision;const next=clone(this.catalog);next.revision++;delete next.assignments[npcId];this.commit(next);return next.revision;}
+ forNpc(npcId:string){const id=Object.hasOwn(this.catalog.assignments,npcId)?this.catalog.assignments[npcId]:undefined;return id?this.published(id):undefined;}
  close(){this.journal.close();}
 }

@@ -352,4 +352,32 @@ describe('Blueprint Studio UI',()=>{
   expect(within(helpDialog).getByText('Quick Node Creation Palette')).toBeTruthy();
   await user.click(within(helpDialog).getByRole('button',{name:'Close help'}));
  });
+ it('displays In-Game Studio NPCs with Custom 3D tags and supports unassigning bound dialogue',async()=>{
+  let boundGraph:string|null='courier-clerk';
+  vi.stubGlobal('fetch',vi.fn(async(url:string,init:any)=>{
+   const op=url.split('/').pop()!,payload=JSON.parse(init.body||'{}');calls.push({op,payload});
+   if(op==='login')return response({csrf:'a'.repeat(64),expires:999999});
+   if(op==='catalog')return response({
+    graphs:[{id:'courier-clerk',version:1,draftRevision:0}],
+    npcs:[
+     {id:'npc-1',name:'Guild Clerk',template:'clerk',isLegacy:true,supportsAppearance:false,dialogueGraphId:'courier-clerk'},
+     {id:'npc-studio-1',name:'Lady Astrid',template:'studio-custom',isLegacy:false,supportsAppearance:true,dialogueGraphId:boundGraph}
+    ],
+    routes:[{id:'route-1',label:'เส้นทางหนึ่ง'}],permits:[{id:'regional',label:'ใบอนุญาต'}],
+    routeIds:['route-1'],permitIds:['regional'],revision:2,
+    actions:['contracts','rank','permits','accept','buyPermit'],conditions:['always','courierIdle']
+   });
+   if(op==='graph')return response({draft:null,published:structuredClone(fixture),history:[{version:1}]});
+   if(op==='unassign'){boundGraph=null;return response({revision:3});}
+   return response({ok:true});
+  }));
+  const user=await enter();
+  const select=screen.getByLabelText('NPC') as HTMLSelectElement;
+  expect(within(select).getByRole('option',{name:'Lady Astrid [Custom 3D] · courier-clerk'})).toBeTruthy();
+  await user.selectOptions(select,'npc-studio-1');
+  const unassignBtn=screen.getByRole('button',{name:'Unassign'});
+  await user.click(unassignBtn);
+  await waitFor(()=>expect(calls.some(c=>c.op==='unassign'&&c.payload.npc==='npc-studio-1')).toBe(true));
+  await waitFor(()=>expect(screen.queryByRole('button',{name:'Unassign'})).toBeNull());
+ });
 });

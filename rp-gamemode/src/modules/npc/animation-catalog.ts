@@ -1,0 +1,67 @@
+export type AnimationCategory = 'idle' | 'work' | 'social' | 'music' | 'guard';
+
+export interface AnimationPreset {
+  id: string;
+  label: string;
+  labelTh: string;
+  category: AnimationCategory;
+  event: string;
+  loop: boolean;
+}
+
+export interface AnimationProfile {
+  version: 1;
+  id: string;
+  event: string;
+  nonce: number;
+}
+
+export const RESET_ANIMATION_EVENT = 'IdleForceDefaultState';
+
+/**
+ * Strictly allowlisted Skyrim SE animation events safe for stationary NPCs.
+ * Clients may only select by preset ID; arbitrary event strings are refused.
+ */
+export const ANIMATION_CATALOG: readonly AnimationPreset[] = [
+  { id: 'default', label: 'Standing Default', labelTh: 'ยืนปกติ (รีเซ็ตท่า)', category: 'idle', event: RESET_ANIMATION_EVENT, loop: false },
+  { id: 'arms-crossed', label: 'Arms Crossed', labelTh: 'ยืนกอดอก', category: 'idle', event: 'IdleArmsCrossedStart', loop: true },
+  { id: 'lean-wall', label: 'Lean Relaxed', labelTh: 'ยืนพิงสบายๆ', category: 'idle', event: 'IdleWallLeanStart', loop: true },
+  { id: 'warm-hands', label: 'Warm Hands', labelTh: 'ผิงไฟอุ่นมือ', category: 'idle', event: 'IdleWarmHandsStanding', loop: true },
+  { id: 'pray', label: 'Praying', labelTh: 'ยืนสวดภาวนา', category: 'idle', event: 'IdlePray', loop: true },
+  { id: 'study-read', label: 'Study / Inspect', labelTh: 'ตรวจสอบเอกสาร', category: 'work', event: 'IdleStudy', loop: true },
+  { id: 'write-ledger', label: 'Read Note / Ledger', labelTh: 'อ่านบันทึก/บัญชี', category: 'work', event: 'IdleNoteRead', loop: true },
+  { id: 'sweep', label: 'Sweep Floor', labelTh: 'กวาดพื้น', category: 'work', event: 'IdleSweep', loop: true },
+  { id: 'drink-tankard', label: 'Drink Tankard', labelTh: 'ดื่มจากเหยือก', category: 'social', event: 'IdleDrink', loop: false },
+  { id: 'eat-bread', label: 'Eat Ration', labelTh: 'กินอาหาร', category: 'social', event: 'IdleEat', loop: false },
+  { id: 'wave', label: 'Friendly Wave', labelTh: 'โบกมือทักทาย', category: 'social', event: 'IdleWave', loop: false },
+  { id: 'applause', label: 'Applause', labelTh: 'ปรบมือ', category: 'social', event: 'IdleApplause', loop: false },
+  { id: 'laugh', label: 'Laugh', labelTh: 'หัวเราะ', category: 'social', event: 'IdleLaugh', loop: false },
+  { id: 'play-lute', label: 'Play Lute', labelTh: 'ดีดพิณ (Lute)', category: 'music', event: 'IdleLuteStart', loop: true },
+  { id: 'play-flute', label: 'Play Flute', labelTh: 'เป่าขลุ่ย (Flute)', category: 'music', event: 'IdleFluteStart', loop: true },
+  { id: 'play-drum', label: 'Play Drum', labelTh: 'ตีกลอง (Drum)', category: 'music', event: 'IdleDrumStart', loop: true },
+  { id: 'guard-salute', label: 'Guard Salute', labelTh: 'ทำความเคารพยาม', category: 'guard', event: 'IdleSalute', loop: false },
+  { id: 'guard-attention', label: 'Hold Watch', labelTh: 'ยืนคุมเชิง/เฝ้ายาม', category: 'guard', event: 'IdleExamine', loop: true },
+];
+
+const BY_ID = new Map<string, AnimationPreset>(ANIMATION_CATALOG.map(entry => [entry.id, entry]));
+
+export function findAnimation(id: unknown): AnimationPreset | undefined {
+  if (typeof id !== 'string') return undefined;
+  return BY_ID.get(id);
+}
+
+export function validateAnimationProfile(value: unknown): AnimationProfile | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid NPC animation profile');
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort().join(',');
+  if (keys !== 'event,id,nonce,version') throw new Error('Invalid NPC animation profile fields');
+  if (obj.version !== 1) throw new Error('Unsupported NPC animation profile version');
+  if (typeof obj.id !== 'string') throw new Error('Invalid NPC animation ID');
+  const preset = BY_ID.get(obj.id);
+  if (!preset || obj.event !== preset.event) throw new Error('Animation profile is not allowlisted');
+  if (typeof obj.nonce !== 'number' || !Number.isSafeInteger(obj.nonce) || obj.nonce < 0) {
+    throw new Error('Invalid NPC animation nonce');
+  }
+  return { version: 1, id: preset.id, event: preset.event, nonce: obj.nonce };
+}
