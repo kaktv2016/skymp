@@ -57,7 +57,14 @@ One consolidated Gate G session on the single integrated installed local NSIS ca
   2. `G-02` Cinematic Background: **PARTIAL FAIL** (Aurora and Fog not visually noticeable; page transitions and Explore More **PASS**).
   3. `G-04` Return to Game: **FAIL** (Windows foreground focus bug).
 - **Authorized Scope Adjustment (`R03`):** **`Return to Game` = `REMOVED_BY_OWNER`** — explicitly removed by owner authorization (renderer button, Tray item, Main IPC, Preload API, shared contracts/errors/i18n, and Win32 focus helper removed; shared process detection, duplicate-launch prevention, red confirmed `WM_CLOSE`, auto-restore, and no-false-crash logic preserved). Do NOT mark Return to Game as passing.
-- **Repaired Candidate (`fe383bff`, SHA-256 `34E0E482C21E6A069CAEB6413D33782C1CD5F782DC79242BF516A070C2E69B55`):** `AUTO_VERIFIED` + `STAGING_INTEGRATION_VERIFIED` + **`OWNER_PENDING`** for focused owner retest of `R01` (immediate branded startup splash), `R02` (Aurora & Fog across wallpapers), `R03` (Return to Game removed + red Close Game preserved), and directly affected regression checks.
+- **Repaired Candidate (`fe383bff`, SHA-256 `34E0E482C21E6A069CAEB6413D33782C1CD5F782DC79242BF516A070C2E69B55`):** **ACCEPTED** on 2026-12-07 (Asia/Bangkok) by Owner after Final Owner Retest **`12 / 12` PASS** (`RT-01` Startup Animation PASS, `RT-02` Startup Preferences PASS, `RT-03` Aurora & Fog PASS, `RT-04` Performance PASS, `RT-05` Game Lifecycle PASS; `0` failures, `0` pending manual retest checks).
+- **Formal Closeout State & Feature Freeze:**
+  - `LOCAL_DEVELOPMENT_COMPLETE: true`
+  - `OWNER_ACCEPTANCE: ACCEPTED`
+  - `STAGING_INTEGRATION: VERIFIED`
+  - `PRODUCTION_INFRASTRUCTURE: PENDING`
+  - `PUBLIC_RELEASE_READY: false`
+  - Launcher `v0.2.0` (`fe383bff`, SHA-256 `34E0E482...`) is established as the **Feature-Frozen Stable Development Baseline**. Future Launcher changes are restricted to approved bug fixes, security improvements, maintenance (including signed metadata renewal), and separately authorized production activation.
 
 ## Definition of Done
 

@@ -237,7 +237,20 @@ The continuation reproduced the signed client JS byte for byte from `09a7cdbe`, 
 
 ## Launcher V2/V3 Completion & Live Integration revision 1
 
-**AUTO_VERIFIED / STAGING_INTEGRATION_VERIFIED / OWNER_PENDING** on 2026-12-07 (Asia/Bangkok). Owner approval `6497e1e75dddda0912c007b3c5bee3986ee40a59` pins [revision 1](milestones/launcher-v2-v3-completion-integration/SPEC.md) to SkyMP `35d4fa820aa8baf5f79fc982a08387c603380951` (after explicitly deferring `launcher-v3-cinematic-ui-motion` in `09d73070`).
+**ACCEPTED — FEATURE-FROZEN STABLE DEVELOPMENT BASELINE (`v0.2.0` @ `fe383bff`)** on 2026-12-07 (Asia/Bangkok). Owner approval `6497e1e75dddda0912c007b3c5bee3986ee40a59` pins [revision 1](milestones/launcher-v2-v3-completion-integration/SPEC.md) to SkyMP `35d4fa820aa8baf5f79fc982a08387c603380951` (after explicitly deferring `launcher-v3-cinematic-ui-motion` in `09d73070`).
+
+- **Final Verified State:**
+  - `LOCAL_DEVELOPMENT_COMPLETE: true`
+  - `OWNER_ACCEPTANCE: ACCEPTED`
+  - `STAGING_INTEGRATION: VERIFIED`
+  - `PRODUCTION_INFRASTRUCTURE: PENDING`
+  - `PUBLIC_RELEASE_READY: false`
+- **Feature Freeze Policy:** Frostveil Launcher feature development is **FROZEN** at `v0.2.0` (`fe383bffcee657bbd0f8cd7345eecb121c130709`, local NSIS `SkyrimRPLauncher-0.2.0-x64-local.exe`, `117,330,471` B, SHA-256 `34E0E482C21E6A069CAEB6413D33782C1CD5F782DC79242BF516A070C2E69B55`). Future Launcher changes are limited to approved bug fixes, security improvements, maintenance (including urgent metadata renewal), and separately authorized production activation. No further Launcher redesign or feature milestones.
+- **Final Owner Acceptance Evidence (2026-12-07 Asia/Bangkok):**
+  - Build `ba59750f` (`SHA-256 0854E543...`) historical manual test: `18/21` PASS, `3/21` FAIL (`G-02` startup gray window, `G-02` Aurora/Fog perceptibility, `G-04` Return to Game focus bug).
+  - Scope adjustment: **`Return to Game` = `REMOVED_BY_OWNER`** (cleanly removed across UI, Tray, IPC, Preload, shared contracts/i18n, and Win32 focus helper; process detection, duplicate-launch block, red confirmed `WM_CLOSE`, and auto-restore preserved).
+  - Build `fe383bff` (`SHA-256 34E0E482...`) final owner retest: **`12 / 12` PASS** (`RT-01` Startup Animation PASS, `RT-02` Startup Preferences PASS, `RT-03` Aurora & Fog PASS, `RT-04` Performance PASS, `RT-05` Game Lifecycle PASS; `0` failures, `0` pending manual retest checks).
+- **Closeout Report & Separate Production Backlog:** [FROSTVEIL_LAUNCHER_V2_V3_CLOSEOUT_REPORT.md](../../../FROSTVEIL_LAUNCHER_V2_V3_CLOSEOUT_REPORT.md). Urgent metadata renewal: `pack-v1.0.10` expires `2026-12-12T20:23:15.425Z` (`131.8h` left), `runtime-1170.json` expires `2026-12-13T09:07:13.029Z` (`144.5h` left). Separate production readiness backlog preserved: Production CAS on Cloudflare R2, Signed Graphics Manifest, Signed Pre-download Feed, Windows Trusted Code Signing, HTTPS Server Status API, Discord Application ID, Live News Feed, Public Release approval. **NO NEW SKYMP SERVER** verified.
 
 - **Clean Commits:** Launcher `ba59750f521c82cb4602275cbcc20b7b0f9511f3` (implementation `3aff19cc` + Gate D 7-finding security/concurrency repair `ba59750f` on `dev/steam-runtime-normalization`, `v0.2.0` local candidate over `aabbea7a`). Zero SkyMP server code or config changes.
 - **Delivered Scope (`C01`–`C07`):**
