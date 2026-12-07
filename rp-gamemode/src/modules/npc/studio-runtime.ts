@@ -42,6 +42,7 @@ export interface StudioRuntimeDeps {
   allowed: (actor: ActorId) => boolean;
   principal: (actor: ActorId) => string | null;
   publish: (actor: ActorId, payload: unknown) => void;
+  openRaceMenu?: (actor: ActorId) => void;
   log: (message: string) => void;
   blueprints?: BlueprintStore;
   now?: () => number;
@@ -239,6 +240,17 @@ export class NpcStudioRuntime {
 
       if (p.op === 'close') {
         this.close(actor);
+        return true;
+      }
+
+      if (p.op === 'openRaceMenu') {
+        if (typeof this.deps.openRaceMenu !== 'function') {
+          this.pushSnapshot(actor, session, { kind: 'err', text: 'เซิร์ฟเวอร์ไม่รองรับการเปิด RaceMenu อัตโนมัติ' });
+          return false;
+        }
+        this.close(actor);
+        this.deps.openRaceMenu(actor);
+        this.deps.log(`[rp-npc-studio] openRaceMenu actor=${actor.toString(16)}`);
         return true;
       }
 

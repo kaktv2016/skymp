@@ -176,6 +176,23 @@ test('npcStudioSources installs F8 hotkey, crosshair auto-select, cursor lease, 
   });
   assert.equal(sp.storage.__fvNpcStudioOpen, false);
   assert.equal(browserFocused, false);
+
+  // Opening via /npc studio while Chat is open transfers focus immediately without needing ESC
+  browserFocused = true;
+  browserVisible = true;
+  sp.storage.__fvChatOpen = true;
+  let chatTransferred = false;
+  sp.storage.__fvTransferChatFocus = () => {
+    chatTransferred = true;
+    sp.storage.__fvChatOpen = false;
+    return { visible: false, focused: false };
+  };
+  vm.runInNewContext(sources.owner, {
+    ctx: { sp, value: { closed: false, token: 'tok-2', seq: 2, selectedId: null, npcs: [] } },
+  });
+  assert.equal(chatTransferred, true);
+  assert.equal(sp.storage.__fvNpcStudioOpen, true);
+  assert.equal(browserFocused, true);
 });
 
 test('npcStudioBrowser renders XSS-safe DOM with textContent only and handles ESC/F8 close', () => {
@@ -226,7 +243,7 @@ test('npcStudioBrowser renders XSS-safe DOM with textContent only and handles ES
   const root = document.getElementById('fv-npc-studio');
   assert.ok(root);
 
-  // Traverse entire DOM tree: zero SCRIPT or IMG elements created
+  // Traverse entire DOM tree: zero SCRIPT, IMG, or native SELECT elements (CEF OSR cannot render native select popups)
   const allNodes = [];
   const stack = [root];
   while (stack.length) {
@@ -234,7 +251,7 @@ test('npcStudioBrowser renders XSS-safe DOM with textContent only and handles ES
     allNodes.push(n);
     stack.push(...n.children);
   }
-  assert.equal(allNodes.some(n => n.tagName === 'SCRIPT' || n.tagName === 'IMG'), false);
+  assert.equal(allNodes.some(n => n.tagName === 'SCRIPT' || n.tagName === 'IMG' || n.tagName === 'SELECT'), false);
   assert.ok(allNodes.some(n => n.textContent.includes('<script>alert(1)</script>')));
 
   // Pressing Escape sends close message

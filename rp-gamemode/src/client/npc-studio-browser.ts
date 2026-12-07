@@ -224,15 +224,26 @@ export function npcStudioBrowser(payload: any) {
     }));
     createCard.appendChild(cHead);
     if (st.createOpen) {
-      const tplSel = el('select', 'fv-select');
-      for (const t of (payload.templates || [])) {
-        const opt = el('option', '', `${t.displayName} (${t.supportsAppearance ? 'RaceMenu 3D' : t.category})`);
-        opt.value = t.id;
-        if (st.createTemplate === t.id) opt.selected = true;
-        tplSel.appendChild(opt);
+      createCard.appendChild(el('p', 'fv-muted', 'เลือกแม่แบบ NPC (คลิกเลือกโดยตรง):'));
+      const tplList = el('div', 'fv-list');
+      const tplItems: any[] = Array.isArray(payload.templates) ? payload.templates : [];
+      if (tplItems.length && !tplItems.some((t: any) => t.id === st.createTemplate)) {
+        st.createTemplate = tplItems[0].id;
       }
-      tplSel.onchange = () => { st.createTemplate = tplSel.value; };
-      createCard.appendChild(tplSel);
+      for (const t of tplItems) {
+        const picked = st.createTemplate === t.id;
+        const row = el('div', 'fv-item' + (picked ? ' is-selected' : ''));
+        const left = el('div');
+        left.appendChild(el('strong', '', t.displayName));
+        left.appendChild(el('span', 'fv-item-meta', t.supportsAppearance ? 'Custom 3D · โคลนหน้าตา RaceMenu ได้' : `Vanilla · ${t.category}`));
+        row.appendChild(left);
+        row.appendChild(btn(picked ? 'เลือกอยู่' : 'เลือก', 'fv-btn fv-btn-pill' + (picked ? ' fv-btn-primary' : ''), () => {
+          st.createTemplate = t.id;
+          npcStudioBrowser(payload);
+        }));
+        tplList.appendChild(row);
+      }
+      createCard.appendChild(tplList);
 
       const nameIn = el('input', 'fv-input');
       nameIn.placeholder = 'ชื่อ NPC (เว้นว่างใช้ชื่อแม่แบบ)';
@@ -250,11 +261,14 @@ export function npcStudioBrowser(payload: any) {
       copyLabel.appendChild(el('span', '', 'สวมชุดเดียวกับที่ตัวละครฉันใส่อยู่ทันที'));
       createCard.appendChild(copyLabel);
 
-      createCard.appendChild(btn('ยืนยันสร้าง NPC ตรงหน้านี้', 'fv-btn fv-btn-primary', () => {
+      const actRow = el('div', 'fv-row');
+      actRow.appendChild(btn('ยืนยันสร้าง NPC ตรงหน้านี้', 'fv-btn fv-btn-primary', () => {
         st.createOpen = false;
         send({ op: 'createNpc', template: st.createTemplate, name: st.createName.trim(), copyEquipment: st.createCopyEquip });
         st.createName = '';
       }));
+      actRow.appendChild(btn('เปิด RaceMenu แต่งหน้าก่อน', 'fv-btn', () => send({ op: 'openRaceMenu' })));
+      createCard.appendChild(actRow);
     }
     body.appendChild(createCard);
 
@@ -330,14 +344,21 @@ export function npcStudioBrowser(payload: any) {
     const appCard = el('section', 'fv-card');
     appCard.appendChild(el('div', 'fv-card-title', 'รูปลักษณ์และหน้าตา (RaceMenu Clone)'));
     if (!selected) {
-      appCard.appendChild(el('p', 'fv-muted', 'กรุณาเลือก NPC จากแท็บ NPCs ก่อน'));
+      appCard.appendChild(el('p', 'fv-muted', 'กรุณาเลือก NPC จากแท็บ NPCs ก่อน หรือกดเปิด RaceMenu เพื่อแต่งหน้าตัวละครแอดมินก่อนโคลน'));
+      appCard.appendChild(btn('เปิด RaceMenu แต่งหน้าตัวฉัน', 'fv-btn fv-btn-primary', () => send({ op: 'openRaceMenu' })));
     } else if (!selected.supportsAppearance) {
       appCard.appendChild(el('p', 'fv-muted', `NPC "${selected.name}" ใช้แม่แบบ Vanilla (${selected.template}) ซึ่งคงหน้าตาจาก Skyrim.esm (แต่เปลี่ยนชุดและท่าทางได้เต็มที่)`));
       const cloneName = (String(selected.name || 'NPC').slice(0, 54).trim() || 'NPC') + ' (Custom)';
-      appCard.appendChild(btn('สร้าง NPC ใหม่แบบ Custom (โคลนหน้าตาฉันเลย)', 'fv-btn fv-btn-primary', () => send({ op: 'createNpc', template: 'studio-custom', name: cloneName, copyEquipment: true })));
+      const row = el('div', 'fv-row');
+      row.appendChild(btn('สร้าง NPC ใหม่แบบ Custom (โคลนหน้าตาฉัน)', 'fv-btn fv-btn-primary', () => send({ op: 'createNpc', template: 'studio-custom', name: cloneName, copyEquipment: true })));
+      row.appendChild(btn('เปิด RaceMenu แต่งหน้าตัวฉัน', 'fv-btn', () => send({ op: 'openRaceMenu' })));
+      appCard.appendChild(row);
     } else {
-      appCard.appendChild(el('p', 'fv-muted', 'แต่งหน้าตัวละครแอดมินด้วย RaceMenu แล้วกดปุ่มด้านล่างเพื่อโคลนลงตัว NPC 3D สดทันที'));
-      appCard.appendChild(btn('Clone หน้าตา/ทรงผม/รูปร่าง จากตัวฉันตอนนี้', 'fv-btn fv-btn-primary', () => send({ op: 'cloneMyAppearance', npcId: selected.id }), noNpc));
+      appCard.appendChild(el('p', 'fv-muted', 'ขั้นตอน: กด "เปิด RaceMenu" แต่งหน้า/ทรงผม -> ปิด RaceMenu -> กด F8 แล้วกดปุ่ม Clone ด้านล่างเพื่ออัปเดตตัว NPC 3D สดทันที'));
+      const row = el('div', 'fv-row');
+      row.appendChild(btn('เปิด RaceMenu แต่งหน้าตัวฉัน', 'fv-btn', () => send({ op: 'openRaceMenu' })));
+      row.appendChild(btn('Clone หน้าตา/ทรงผม จากตัวฉันตอนนี้', 'fv-btn fv-btn-primary', () => send({ op: 'cloneMyAppearance', npcId: selected.id }), noNpc));
+      appCard.appendChild(row);
       if (selected.appearanceSummary) {
         const s = selected.appearanceSummary;
         appCard.appendChild(el('p', 'fv-muted', `ปัจจุบัน: ${s.isFemale ? 'หญิง' : 'ชาย'} · Weight ${s.weight} · Race 0x${Number(s.raceId).toString(16)} (${s.source})`));

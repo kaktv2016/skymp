@@ -40,6 +40,7 @@ export interface ItemCatalogNative {
   };
   getIdFromDesc?(desc: string): number;
   getDescFromId?(id: number): string;
+  getLocalizedString?(id: number): string;
   get?(id: number, key: string): unknown;
 }
 
@@ -246,16 +247,31 @@ function extractBodyMask(fields?: readonly { type: string; data: Uint8Array }[])
   return 0;
 }
 
-function extractFullName(fields?: readonly { type: string; data: Uint8Array }[]): string | null {
+function extractFullName(
+  fields?: readonly { type: string; data: Uint8Array }[],
+  getLocalizedString?: (id: number) => string,
+): string | null {
   if (!fields) return null;
   for (const field of fields) {
-    if (field.type === 'FULL' && field.data && field.data.byteLength > 1 && field.data.byteLength <= 128) {
-      // Only decode raw null-terminated strings (not 4-byte localized string IDs).
+    if (field.type === 'FULL' && field.data && field.data.byteLength > 0 && field.data.byteLength <= 128) {
       const bytes = field.data;
-      if (bytes.byteLength === 4 && bytes[3] !== 0) continue;
+      // Localized Skyrim ESMs store a 4-byte uint32 string-table ID in FULL.
+      if (bytes.byteLength === 4) {
+        if (typeof getLocalizedString === 'function') {
+          try {
+            const view = new DataView(bytes.buffer, bytes.byteOffset, 4);
+            const strId = view.getUint32(0, true);
+            const localized = getLocalizedString(strId);
+            if (typeof localized === 'string' && localized.trim() && !/[\x00-\x1f\x7f-\x9f]/.test(localized)) {
+              return localized.trim().slice(0, 64);
+            }
+          } catch {}
+        }
+        continue;
+      }
       let end = bytes.byteLength;
       while (end > 0 && bytes[end - 1] === 0) end--;
-      if (end === 0) continue;
+      if (end < 2) continue;
       const text = Buffer.from(bytes.buffer, bytes.byteOffset, end).toString('utf8').trim();
       if (text && !/[\x00-\x1f\x7f-\x9f]/.test(text) && text.length <= 64) return text;
     }
@@ -419,7 +435,7 @@ export class NpcItemCatalog {
       ? (wornLeft || preferredSlot === 'weapon-left' ? 'weapon-left' : 'weapon-right')
       : classifySlotFromRecord('ARMO', resolved.fields, false);
     const left = isWeap && slot === 'weapon-left';
-    const fallbackName = extractFullName(resolved.fields) ?? resolved.editorId ?? normalized;
+    const fallbackName = extractFullName(resolved.fields, this.native.getLocalizedString?.bind(this.native)) ?? resolved.editorId ?? normalized;
     const safeName = (preferredName && preferredName.trim() && !/[\x00-\x1f\x7f-\x9f]/.test(preferredName))
       ? preferredName.trim().slice(0, 64)
       : fallbackName.slice(0, 64);
@@ -487,7 +503,7 @@ export class NpcItemCatalog {
         const type = res?.record?.type;
         if (type !== 'ARMO' && type !== 'WEAP') return null;
         const slot = classifySlotFromRecord(type, res.record?.fields, wornLeft);
-        const name = (extractFullName(res.record?.fields) ?? res.record?.editorId ?? desc).slice(0, 64);
+        const name = (extractFullName(res.record?.fields, this.native.getLocalizedString?.bind(this.native)) ?? res.record?.editorId ?? desc).slice(0, 64);
         return {
           desc,
           baseId,

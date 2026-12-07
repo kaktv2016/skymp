@@ -46,6 +46,7 @@ export function installChatClient(ctx:ClientContext, config:ChatConfig, uiSource
     var owned=opened || sheetOpened;
     // Release our state before native/CEF callbacks can reenter.
     opened=false;sheetOpened=false;expectedOpen='';composing=false;
+    sp.storage.__fvChatOpen=false;
     execute('if(window.__rpChatUiV1)window.__rpChatUiV1.close('+lease+');');
     execute('if(window.__rpProfileUiV1)window.__rpProfileUiV1.close();');
     if(owned) {
@@ -54,6 +55,13 @@ export function installChatClient(ctx:ClientContext, config:ChatConfig, uiSource
       if(!menu) sp.browser.setVisible(visible);
     }
   }
+  sp.storage.__fvTransferChatFocus=function(){
+    if(!opened)return null;
+    opened=false;expectedOpen='';composing=false;
+    sp.storage.__fvChatOpen=false;
+    execute('if(window.__rpChatUiV1)window.__rpChatUiV1.close('+lease+');');
+    return {visible:visible,focused:focused};
+  };
   function blocked() { return sp.Ui.isTextInputEnabled() || badMenus.some(function(menu){return sp.Ui.isMenuOpen(menu);}); }
   function install() { ready=false;profileReady=false;lastInstall=Date.now(); execute('('+uiSource+')('+JSON.stringify(config)+');('+profileSource+')();'); }
   function toggleChat(){
@@ -69,6 +77,7 @@ export function installChatClient(ctx:ClientContext, config:ChatConfig, uiSource
       if(!connected || !ready || denied || sp.browser.isFocused())return;
       // Native focus is authoritative if an old CEF close was lost/delayed.
       visible=sp.browser.isVisible();focused=false;opened=true;
+      sp.storage.__fvChatOpen=true;
       sp.browser.setVisible(true);sp.browser.setFocused(true);
     }
     ++lease;lastOpen=Date.now();

@@ -108,7 +108,8 @@ function updateNpcPose(ctx:any){
   sp.TESModPlatform.moveRefrToPosition(r,cell,world,destination[0],destination[1],destination[2],pitch*Math.PI/180,roll*Math.PI/180,p.rot[2]*Math.PI/180);
  }
  // Server-allowlisted NPC animation / pose trigger (preview & persistent idle).
- // Delayed past updateNpcEquipment's 600ms settle so equipment swaps never cancel persistent idles.
+ // Routes through FormView's ctx._model.animation -> applyAnimation() so SkyMP's
+ // 0xff idle hook (allowedIdles) whitelists and plays Idle* events reliably!
  const anim=p.anim;
  if(anim&&typeof anim.event==='string'&&typeof anim.id==='string'){
   const animKey=id+':'+anim.id+':'+anim.nonce;
@@ -119,7 +120,13 @@ function updateNpcPose(ctx:any){
     ctx.state.npcAnimKey=animKey;
     ctx.state.npcAnimPendingAt=0;
     try{
-     if(sp.Debug&&typeof sp.Debug.sendAnimationEvent==='function')sp.Debug.sendAnimationEvent(actor,anim.event);
+     if(ctx._model&&typeof ctx._model==='object'){
+      const seq=(ctx.state.npcAnimSeq||0)+1;
+      ctx.state.npcAnimSeq=seq;
+      ctx._model.animation={animEventName:anim.event,numChanges:seq+100000};
+     }else if(sp.Debug&&typeof sp.Debug.sendAnimationEvent==='function'){
+      sp.Debug.sendAnimationEvent(actor,anim.event);
+     }
     }catch(error){
      ctx.state.npcAnimError=String(error);
      if(typeof sp.printConsole==='function')sp.printConsole('[Frostveil NPC] anim event failed: '+String(error));
@@ -148,6 +155,10 @@ function updateNpcEquipment(ctx:any){
  const p=ctx.value,r=ctx.refr,sp=ctx.sp;
  if(!p||!r||r.isDeleted()||!r.is3DLoaded())return;
  const actor=sp.Actor.from(r);if(!actor)return;
+ // Prevent FormView's delayed vanilla model.equipment pass from overwriting active Studio outfits on restart/reconnect.
+ if(p.clear!==true&&ctx._model&&ctx._model.equipment){
+  ctx._model.equipment=undefined;
+ }
  const id=r.getFormID();
  const now=Date.now();
  if(ctx.state.npcEquipActor!==id){

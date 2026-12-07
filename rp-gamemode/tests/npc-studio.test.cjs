@@ -21,7 +21,7 @@ const SAMPLE_APPEARANCE = {
   hairColor: 654321,
   headpartIds: [0x51404, 0x51506],
   headTextureSetId: 0x3b521,
-  options: [0.1, -0.2, 0.3],
+  options: [0.1, -0.2, 0.3, 3.4028234663852886e+38], // includes real Skyrim SE FLT_MAX sentinel in options[18]
   presets: [1, 2, 0],
   tints: [{ texturePath: 'Actors\\Character\\Character Assets\\TintMasks\\SkinTone.dds', argb: -1, type: 0 }],
   name: 'AdminAvatar',
@@ -161,6 +161,7 @@ function makeFixture(t) {
   let clock = 10_000;
   const seed = clerkGraph(['whiterun-riverwood'], ['regional']);
 
+  let raceMenuOpened = 0;
   function boot() {
     npc = new NpcService(native, adapter, npcDir, a => a === 1 && adminAllowed, m => logs.push(m));
     npc.start();
@@ -175,6 +176,7 @@ function makeFixture(t) {
       allowed: a => a === 1 && adminAllowed,
       principal: a => (a === 1 ? 'owner' : null),
       publish: (a, payload) => publishedStudio.push({ actor: a, payload: structuredClone(payload) }),
+      openRaceMenu: () => { raceMenuOpened++; },
       log: m => logs.push(m),
       blueprints,
     });
@@ -225,6 +227,7 @@ function makeFixture(t) {
     setAllowed: v => { adminAllowed = v; },
     setLocation: v => { adminLoc = v; },
     advanceClock: ms => { clock += ms; },
+    getRaceMenuOpened: () => raceMenuOpened,
     lastSnapshot: () => publishedStudio.at(-1)?.payload,
     restart: () => { shutdown(); boot(); },
   };
@@ -437,31 +440,35 @@ test('frostveilNpcEquipment and frostveilNpcPose neighbor updaters run cleanly i
   const eqVal = f.forms.get(guard.formId).frostveilNpcEquipment;
   const state = {};
   // First call records spawnAt=1000 -> waits 600ms settle
-  eqUpdater({ value: eqVal, refr: ref, sp, state });
+  const eqModel = { equipment: { numChanges: 1, inv: { entries: [] } } };
+  eqUpdater({ value: eqVal, refr: ref, sp, state, _model: eqModel });
+  assert.equal(eqModel.equipment, undefined, 'Active Studio outfit must neutralize FormView vanilla model.equipment');
   assert.equal(setInvCalls.length, 0);
   // After settle, InventoryMenu is open -> skipped for HUD safety
   now = 2000;
-  eqUpdater({ value: eqVal, refr: ref, sp, state });
+  eqUpdater({ value: eqVal, refr: ref, sp, state, _model: eqModel });
   assert.equal(setInvCalls.length, 0);
   // Once menu closes -> applies exactly once
   inventoryMenuOpen = false;
-  eqUpdater({ value: eqVal, refr: ref, sp, state });
+  eqUpdater({ value: eqVal, refr: ref, sp, state, _model: eqModel });
   assert.equal(setInvCalls.length, 1);
   assert.equal(setInvCalls[0].inv.entries[0].baseId, 0x13952);
   assert.equal(setInvCalls[0].inv.entries[0].worn, true);
   // Second tick with same revision -> idempotent no-op
-  eqUpdater({ value: eqVal, refr: ref, sp, state });
+  eqUpdater({ value: eqVal, refr: ref, sp, state, _model: eqModel });
   assert.equal(setInvCalls.length, 1);
 
-  // Verify animation updater in frostveilNpcPose VM (delayed 950ms past 600ms equipment apply)
+  // Verify animation updater routes through ctx._model.animation (bypasses SkyMP 0xff idle hook)
   const poseUpdater = vm.runInNewContext('(function(ctx){' + f.properties.frostveilNpcPose.updateNeighbor + '})', { Date: { now: () => now } });
   const poseVal = f.forms.get(guard.formId).frostveilNpcPose;
   const poseState = {};
-  poseUpdater({ value: poseVal, refr: ref, sp, state: poseState, _model: { movement: {} } });
-  assert.equal(animCalls.length, 0); // Defers 950ms on fresh spawn
+  const poseModel = { movement: {} };
+  poseUpdater({ value: poseVal, refr: ref, sp, state: poseState, _model: poseModel });
+  assert.equal(poseModel.animation, undefined); // Defers 950ms on fresh spawn
   now = 3200;
-  poseUpdater({ value: poseVal, refr: ref, sp, state: poseState, _model: { movement: {} } });
-  assert.deepEqual(animCalls, ['IdleSalute']);
+  poseUpdater({ value: poseVal, refr: ref, sp, state: poseState, _model: poseModel });
+  assert.equal(poseModel.animation.animEventName, 'IdleSalute');
+  assert.ok(poseModel.animation.numChanges > 100000);
 });
 
 test('Gate D hardening: 8-hex FormDesc rejected, ARMO slot authoritative, clear restores vanilla without stripping fresh viewers, preview reverts on close', t => {
@@ -516,4 +523,11 @@ test('Gate D hardening: 8-hex FormDesc rejected, ARMO slot authoritative, clear 
   assert.equal(f.forms.get(guard.formId).frostveilNpcPose.anim.event, 'IdleLuteStart');
   assert.equal(f.studio.receive(1, { op: 'close', token }), true);
   assert.equal(f.forms.get(guard.formId).frostveilNpcPose.anim.event, 'IdleForceDefaultState');
+
+  // openRaceMenu closes Studio and opens native RaceMenu
+  assert.equal(f.studio.receive(1, { op: 'open' }), true);
+  const token2 = f.lastSnapshot().token;
+  assert.equal(f.studio.receive(1, { op: 'openRaceMenu', token: token2 }), true);
+  assert.equal(f.getRaceMenuOpened(), 1);
+  assert.equal(f.lastSnapshot().closed, true);
 });

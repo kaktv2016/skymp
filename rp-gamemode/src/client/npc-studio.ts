@@ -94,9 +94,19 @@ export function installNpcStudioClient(ctx: any, source: string) {
     if (sp.storage.__fvDialogueOpen === true) return;
     if (typeof value.seq === 'number' && value.seq === lastSeq && value.token === token) return;
     if (!shown) {
-      if (sp.browser.isFocused()) return;
-      visible = sp.browser.isVisible();
-      focused = sp.browser.isFocused();
+      if (sp.browser.isFocused()) {
+        if (sp.storage.__fvChatOpen === true && typeof sp.storage.__fvTransferChatFocus === 'function') {
+          const lease = sp.storage.__fvTransferChatFocus();
+          if (!lease) return;
+          visible = !!lease.visible;
+          focused = !!lease.focused;
+        } else {
+          return;
+        }
+      } else {
+        visible = sp.browser.isVisible();
+        focused = sp.browser.isFocused();
+      }
       shown = true;
       sp.storage.__fvNpcStudioOpen = true;
       sp.browser.setVisible(true);
@@ -137,6 +147,11 @@ export function installNpcStudioClient(ctx: any, source: string) {
         if (!p || typeof p !== 'object' || p.token !== token) return;
         if (p.op === 'close') {
           close(true);
+          return;
+        }
+        if (p.op === 'openRaceMenu') {
+          close(false);
+          ctx.sendEvent(p);
           return;
         }
         ctx.sendEvent(p);

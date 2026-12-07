@@ -30,11 +30,12 @@ export interface AppearanceProfile {
   appearance: AppearanceData;
 }
 
-const MAX_APPEARANCE_BYTES = 16 * 1024;
-const MAX_HEADPARTS = 32;
+const MAX_APPEARANCE_BYTES = 32 * 1024;
+const MAX_HEADPARTS = 64;
 const MAX_OPTIONS = 64;
 const MAX_PRESETS = 32;
-const MAX_TINTS = 64;
+const MAX_TINTS = 128;
+const MAX_FLOAT32 = 3.5e38; // Skyrim SE uses FLT_MAX (~3.4028e38) in unused FaceMorph slots (e.g., options[18])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -66,10 +67,10 @@ export function sanitizeAppearanceData(raw: unknown, overrideName?: string): App
   if (!Array.isArray(raw.headpartIds) || raw.headpartIds.length > MAX_HEADPARTS || !raw.headpartIds.every(isUint32)) {
     throw new Error('Invalid appearance headpartIds');
   }
-  if (!Array.isArray(raw.options) || raw.options.length > MAX_OPTIONS || !raw.options.every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 100)) {
+  if (!Array.isArray(raw.options) || raw.options.length > MAX_OPTIONS || !raw.options.every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= MAX_FLOAT32)) {
     throw new Error('Invalid appearance options');
   }
-  if (!Array.isArray(raw.presets) || raw.presets.length > MAX_PRESETS || !raw.presets.every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 10000)) {
+  if (!Array.isArray(raw.presets) || raw.presets.length > MAX_PRESETS || !raw.presets.every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= MAX_FLOAT32)) {
     throw new Error('Invalid appearance presets');
   }
   if (!Array.isArray(raw.tints) || raw.tints.length > MAX_TINTS) {

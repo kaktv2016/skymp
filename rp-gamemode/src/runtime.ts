@@ -177,6 +177,7 @@ export function createRuntime(rawMp: unknown, options: RuntimeOptions = {}) {
           allowed:a=>admin.state(a)!==null,
           principal:a=>admin.principal(a),
           publish:(a,value)=>native.set(a,STUDIO_PROPERTY,value),
+          ...(typeof native.setRaceMenuOpen==='function'?{openRaceMenu:(a:ReturnType<typeof actorId>)=>native.setRaceMenuOpen(a,true)}:{}),
           log:logger.info,
           ...(blueprints?{blueprints}:{}),
         });
