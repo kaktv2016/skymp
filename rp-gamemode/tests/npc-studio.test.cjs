@@ -6,9 +6,10 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const { NpcService, MAX_NPCS } = require('../.test-build/modules/npc/npc-service.js');
-const { NpcItemCatalog } = require('../.test-build/modules/npc/item-catalog.js');
+const { NpcItemCatalog, thumbKeyForDesc } = require('../.test-build/modules/npc/item-catalog.js');
 const { NpcPresetStore } = require('../.test-build/modules/npc/preset-store.js');
 const { NpcStudioRuntime } = require('../.test-build/modules/npc/studio-runtime.js');
+const { StudioThumbService } = require('../.test-build/modules/npc/thumb-service.js');
 const { BlueprintStore } = require('../.test-build/modules/dialogue/blueprint-store.js');
 const { BlueprintService } = require('../.test-build/modules/dialogue/blueprint-service.js');
 const { DialogueRuntime, clerkGraph } = require('../.test-build/modules/dialogue/dialogue-runtime.js');
@@ -46,15 +47,15 @@ function makeFixture(t) {
   // Mock ESM records (NPC_, ARMO, WEAP, plus a modded armor from CustomMod.esp)
   const descToId = new Map([
     ['39f83:skyrim.esm', 0x39f83],
+    ['1347f:skyrim.esm', 0x1347f],
+    ['13bab:skyrim.esm', 0x13bab],
+    ['38257:skyrim.esm', 0x38257],
+    ['13ba1:skyrim.esm', 0x13ba1],
     ['13475:skyrim.esm', 0x13475],
-    ['1327c:skyrim.esm', 0x1327c],
-    ['219b7:skyrim.esm', 0x219b7],
-    ['1326a:skyrim.esm', 0x1326a],
-    ['13477:skyrim.esm', 0x13477],
-    ['1327f:skyrim.esm', 0x1327f],
-    ['1326e:skyrim.esm', 0x1326e],
-    ['13283:skyrim.esm', 0x13283],
-    ['13478:skyrim.esm', 0x13478],
+    ['13ba3:skyrim.esm', 0x13ba3],
+    ['13bbb:skyrim.esm', 0x13bbb],
+    ['1a670:skyrim.esm', 0x1a670],
+    ['13480:skyrim.esm', 0x13480],
     ['13952:skyrim.esm', 0x13952], // Steel Armor (ARMO)
     ['13954:skyrim.esm', 0x13954], // Steel Helmet (ARMO)
     ['13989:skyrim.esm', 0x13989], // Steel Sword (WEAP)
@@ -68,15 +69,15 @@ function makeFixture(t) {
 
   const records = new Map([
     [0x39f83, { type: 'NPC_', editorId: 'CourierClerk' }],
-    [0x13475, { type: 'NPC_', editorId: 'Sven' }],
-    [0x1327c, { type: 'NPC_', editorId: 'Ysolda' }],
-    [0x219b7, { type: 'NPC_', editorId: 'GuardWhiterun' }],
-    [0x1326a, { type: 'NPC_', editorId: 'Belethor' }],
-    [0x13477, { type: 'NPC_', editorId: 'Alvor' }],
-    [0x1327f, { type: 'NPC_', editorId: 'Hulda' }],
-    [0x1326e, { type: 'NPC_', editorId: 'Farengar' }],
-    [0x13283, { type: 'NPC_', editorId: 'Mikael' }],
-    [0x13478, { type: 'NPC_', editorId: 'Faendal' }],
+    [0x1347f, { type: 'NPC_', editorId: 'Sven' }],
+    [0x13bab, { type: 'NPC_', editorId: 'Ysolda' }],
+    [0x38257, { type: 'NPC_', editorId: 'CommanderCaius' }],
+    [0x13ba1, { type: 'NPC_', editorId: 'Belethor' }],
+    [0x13475, { type: 'NPC_', editorId: 'Alvor' }],
+    [0x13ba3, { type: 'NPC_', editorId: 'Hulda' }],
+    [0x13bbb, { type: 'NPC_', editorId: 'FarengarSecretFire' }],
+    [0x1a670, { type: 'NPC_', editorId: 'Mikael' }],
+    [0x13480, { type: 'NPC_', editorId: 'Faendal' }],
     [0x13952, { type: 'ARMO', editorId: 'ArmorSteelCuirassA', fields: [{ type: 'BOD2', data: bodyMaskBuf }] }],
     [0x13954, { type: 'ARMO', editorId: 'ArmorSteelHelmet' }],
     [0x13989, { type: 'WEAP', editorId: 'SteelSword' }],
@@ -180,6 +181,7 @@ function makeFixture(t) {
       log: m => logs.push(m),
       blueprints,
     });
+    npc.onChange(() => studio.refreshOpenSessions());
     bpService = new BlueprintService(blueprints, ['whiterun-riverwood'], ['regional'], () => npc.listRegistered());
     dialogue = new DialogueRuntime(
       adapter,
@@ -530,4 +532,215 @@ test('Gate D hardening: 8-hex FormDesc rejected, ARMO slot authoritative, clear 
   assert.equal(f.studio.receive(1, { op: 'openRaceMenu', token: token2 }), true);
   assert.equal(f.getRaceMenuOpened(), 1);
   assert.equal(f.lastSnapshot().closed, true);
+});
+
+test('G3.1 unified /npc delete & GUI restore: secondary clerk deletable, exact NPC restored without rename, live refresh synced', t => {
+  const f = makeFixture(t);
+  // Create primary legacy Clerk and a second clerk named "Test"
+  assert.equal(f.npc.execute(1, ['create', 'clerk']).ok, true);
+  f.setLocation({ cell: '3c:Skyrim.esm', pos: [400, 200, 30], rot: [0, 0, 90] });
+  assert.equal(f.npc.execute(1, ['create', 'clerk']).ok, true);
+  assert.equal(f.npc.execute(1, ['rename', 'Test']).ok, true);
+
+  assert.equal(f.studio.receive(1, { op: 'open' }), true);
+  const token = f.lastSnapshot().token;
+  const primary = f.lastSnapshot().npcs[0];
+  const secondary = f.lastSnapshot().npcs[1];
+  assert.equal(primary.isLegacy, true);
+  assert.equal(secondary.isLegacy, false, 'Only first primary Clerk should be marked isLegacy');
+
+  // Delete secondary via /npc delete chat command -> open Studio receives live refresh showing deleted=true
+  assert.equal(f.npc.execute(1, ['delete']).ok, true);
+  const afterChatDel = f.lastSnapshot().npcs.find(n => n.id === secondary.id);
+  assert.equal(afterChatDel.deleted, true);
+
+  // Restoring via GUI restores the EXACT same NPC with its original name "Test" (never renamed to Courier Guild Clerk!)
+  assert.equal(f.studio.receive(1, { op: 'restoreNpc', token, npcId: secondary.id }), true);
+  const restored = f.lastSnapshot().npcs.find(n => n.id === secondary.id);
+  assert.equal(restored.deleted, false);
+  assert.equal(restored.enabled, true);
+  assert.equal(restored.name, 'Test');
+
+  // GUI delete also works cleanly on secondary clerk (consistent with /npc delete)
+  assert.equal(f.studio.receive(1, { op: 'deleteNpc', token, npcId: secondary.id }), true);
+  assert.equal(f.lastSnapshot().npcs.find(n => n.id === secondary.id).deleted, true);
+});
+
+test('G3.1 zero starter Viking armor on 0x7, live naked Admin clone, post-spawn equip self-heal, and smooth animation tolerance', t => {
+  const f = makeFixture(t);
+  assert.equal(f.studio.receive(1, { op: 'open', liveWorn: [] }), true);
+  const token = f.lastSnapshot().token;
+  assert.equal(f.lastSnapshot().liveWornCount, 0);
+
+  // 1. Create custom 0x7 NPC with no outfit -> native inventory immediately cleared to [] (defeats C++ EnsureBaseContainerAdded Viking gear!)
+  assert.equal(f.studio.receive(1, { op: 'createNpc', token, template: 'studio-custom', name: 'NakedTest' }), true);
+  const npcView = f.lastSnapshot().npcs[0];
+  assert.deepEqual(f.forms.get(npcView.formId).inventory, { entries: [] });
+  assert.equal(f.forms.get(npcView.formId).frostveilNpcEquipment.forceStrip, true);
+
+  // 2. Equip armor then clone naked Admin (liveWorn: []) -> overrides stale server equipmentDump with empty [] instead of Viking gear!
+  assert.equal(f.studio.receive(1, { op: 'equipItem', token, npcId: npcView.id, desc: '13952:Skyrim.esm' }), true);
+  assert.equal(f.forms.get(npcView.formId).inventory.entries.length, 1);
+  assert.equal(f.studio.receive(1, { op: 'copyMyEquipment', token, npcId: npcView.id, liveWorn: [] }), true);
+  assert.deepEqual(f.forms.get(npcView.formId).inventory, { entries: [] });
+  assert.equal(f.lastSnapshot().npcs[0].equipment.items.length, 0);
+
+  // 3. Equip Steel Armor & restart server -> native inventory AND frostveilNpcEquipment stay synced!
+  assert.equal(f.studio.receive(1, { op: 'copyMyEquipment', token, npcId: npcView.id, liveWorn: [{ desc: '13952:Skyrim.esm' }, { desc: 'bad:invalid' }] }), true);
+  assert.equal(f.lastSnapshot().npcs[0].equipment.items.length, 1);
+  assert.equal(f.forms.get(npcView.formId).inventory.entries[0].baseId, 0x13952);
+  f.restart();
+  assert.equal(f.forms.get(npcView.formId).inventory.entries[0].baseId, 0x13952);
+  assert.equal(f.forms.get(npcView.formId).frostveilNpcEquipment.items[0].desc, '13952:Skyrim.esm');
+
+  // 4. Verify updateNpcEquipment calls queueNiNodeUpdate & performs bounded post-spawn isEquipped self-heal
+  let now = 1000;
+  let equippedOnActor = false;
+  let setInvCount = 0;
+  let niNodeCount = 0;
+  const actor = {
+    removeAllItems() {}, unequipAll() {},
+    queueNiNodeUpdate() { niNodeCount++; },
+    isEquipped: () => equippedOnActor,
+  };
+  const ref = { isDeleted: () => false, is3DLoaded: () => true, getFormID: () => 77 };
+  const sp = {
+    Actor: { from: () => actor },
+    Ui: { isMenuOpen: () => false },
+    Game: { getFormFromFile: id => ({ getFormID: () => id }) },
+    setInventory: () => { setInvCount++; },
+  };
+  const eqUpdater = vm.runInNewContext('(function(ctx){' + f.properties.frostveilNpcEquipment.updateNeighbor + '})', { Date: { now: () => now } });
+  const eqVal = f.forms.get(npcView.formId).frostveilNpcEquipment;
+  const eqState = {};
+  eqUpdater({ value: eqVal, refr: ref, sp, state: eqState, _model: {} });
+  now = 1700;
+  eqUpdater({ value: eqVal, refr: ref, sp, state: eqState, _model: {} });
+  assert.equal(setInvCount, 1);
+  assert.equal(niNodeCount, 1);
+  // Simulate SpawnProcess/hoster wiping outfit -> at +1800ms self-heal re-applies cleanly!
+  now = 3600;
+  eqUpdater({ value: eqVal, refr: ref, sp, state: eqState, _model: {} });
+  assert.equal(setInvCount, 2);
+  assert.equal(niNodeCount, 2);
+  // Once equipped -> +4200ms check does NOT re-apply!
+  equippedOnActor = true;
+  now = 6500;
+  eqUpdater({ value: eqVal, refr: ref, sp, state: eqState, _model: {} });
+  assert.equal(setInvCount, 2);
+
+  // 5. Smooth animation pose tolerance: active idle skips 1-deg yaw snaps, pauses model.movement, and 2-step resets when switching idles
+  assert.equal(f.studio.receive(1, { op: 'open' }), true);
+  const tok2 = f.lastSnapshot().token;
+  assert.equal(f.studio.receive(1, { op: 'applyAnimation', token: tok2, npcId: npcView.id, animationId: 'play-lute' }), true);
+  let moveCalls = 0;
+  let yaw = f.lastSnapshot().npcs[0].location.rot[2];
+  let pos = f.lastSnapshot().npcs[0].location.pos.slice();
+  const poseActor = { isGhost: () => true, setGhost() {}, stopCombat() {}, stopCombatAlarm() {}, enableAI() {}, setDontMove() {}, clearKeepOffsetFromActor() {} };
+  const poseRef = {
+    isDeleted: () => false, is3DLoaded: () => true, getFormID: () => 88,
+    getWorldSpace: () => ({ getFormID: () => 60 }),
+    getPositionX: () => pos[0], getPositionY: () => pos[1], getPositionZ: () => pos[2],
+    getAngleX: () => 0, getAngleY: () => 0, getAngleZ: () => yaw,
+    stopTranslation() {},
+  };
+  const poseSp = {
+    Actor: { from: () => poseActor },
+    Game: { getFormFromFile: () => ({ getFormID: () => 60 }) },
+    Cell: { from: () => null }, WorldSpace: { from: v => v },
+    TESModPlatform: { moveRefrToPosition: () => { moveCalls++; } },
+  };
+  const poseUpdater = vm.runInNewContext('(function(ctx){' + f.properties.frostveilNpcPose.updateNeighbor + '})', { Date: { now: () => now } });
+  const poseState = {};
+  const poseModel = { movement: { pos: pos.slice(), rot: [0, 0, yaw] } };
+  let poseVal = f.forms.get(npcView.formId).frostveilNpcPose;
+  now = 10000;
+  poseUpdater({ value: poseVal, refr: poseRef, sp: poseSp, state: poseState, _model: poseModel });
+  // Natural idle sway: +9 degrees yaw & +8 units horizontal must NOT snap moveRefrToPosition;
+  // model.movement MUST stay defined (never undefined!) with observed pos/rot so FormView never crashes on respawn/cell transition!
+  yaw = (yaw + 9) % 360;
+  pos[0] += 8;
+  now = 11200;
+  poseUpdater({ value: poseVal, refr: poseRef, sp: poseSp, state: poseState, _model: poseModel });
+  assert.equal(moveCalls, 0, 'Active idle natural sway must not trigger moveRefrToPosition stutter');
+  assert.ok(poseModel.movement, 'model.movement must remain defined for FormView respawn/cell-transition safety');
+  assert.deepEqual([...poseModel.movement.pos], pos);
+  assert.equal(poseModel.movement.rot[2], yaw);
+  assert.equal(poseModel.animation.animEventName, 'IdleLuteStart');
+
+  // Gate D MEDIUM #1 & #2: liveWorn cannot spoof ESM FULL item name and cannot duplicate exclusive body slot
+  assert.equal(
+    f.studio.receive(1, {
+      op: 'copyMyEquipment',
+      token: tok2,
+      npcId: npcView.id,
+      liveWorn: [
+        { desc: '800:CustomMod.esp', name: 'Spoofed Fake Name' },
+        { desc: '13952:Skyrim.esm', name: 'Duplicate Body Armor' },
+      ],
+    }),
+    true,
+  );
+  const verifiedWorn = f.lastSnapshot().npcs[0].equipment.items;
+  assert.equal(verifiedWorn.length, 1, 'Exclusive body slot must deduplicate in liveWorn');
+  assert.equal(verifiedWorn[0].name, 'Frostveil Noble Coat', 'Authoritative ESM FULL name must override client preferredName');
+
+  // Switch to a DIFFERENT idle ('arms-crossed') -> 2-step reset sends IdleForceDefaultState first, then IdleArmsCrossedStart after 220ms!
+  assert.equal(f.studio.receive(1, { op: 'applyAnimation', token: tok2, npcId: npcView.id, animationId: 'arms-crossed' }), true);
+  poseVal = f.forms.get(npcView.formId).frostveilNpcPose;
+  now = 11300;
+  poseUpdater({ value: poseVal, refr: poseRef, sp: poseSp, state: poseState, _model: poseModel });
+  assert.equal(poseModel.animation.animEventName, 'IdleForceDefaultState');
+  now = 11600;
+  poseUpdater({ value: poseVal, refr: poseRef, sp: poseSp, state: poseState, _model: poseModel });
+  assert.equal(poseModel.animation.animEventName, 'IdleArmsCrossedStart');
+});
+
+test('G3.1 Mod Auto-Catalog & StudioThumbService manifest loading, URL safety, and mod origin filtering', t => {
+  const f = makeFixture(t);
+  const tdir = fs.mkdtempSync(path.join(os.tmpdir(), 'fv-thumbs-'));
+  t.after(() => fs.rmSync(tdir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(tdir, 'items'), { recursive: true });
+  fs.mkdirSync(path.join(tdir, 'templates'), { recursive: true });
+  const modKey = thumbKeyForDesc('800:CustomMod.esp');
+  assert.match(modKey, /^item_[a-f0-9]{16}$/);
+  fs.writeFileSync(path.join(tdir, 'items', `${modKey}.png`), Buffer.from([137, 80, 78, 71]));
+  fs.writeFileSync(path.join(tdir, 'templates', 'studio-villager-f.png'), Buffer.from([137, 80, 78, 71]));
+  fs.writeFileSync(
+    path.join(tdir, 'manifest.json'),
+    JSON.stringify({
+      version: 1,
+      builtAt: 1700000000,
+      items: { [modKey]: `items/${modKey}.png` },
+      templates: { 'studio-villager-f': 'templates/studio-villager-f.png' },
+      modItems: [{ desc: '800:CustomMod.esp', name: 'Frostveil Noble Coat', slot: 'body', category: 'CustomMod' }],
+    }),
+  );
+
+  const thumbs = new StudioThumbService({ thumbsDir: tdir, disableWorkers: true });
+  assert.equal(thumbs.itemThumbUrl('800:CustomMod.esp'), `/studio-thumbs/items/${modKey}.png?v=1700000000`);
+  assert.equal(thumbs.templateThumbUrl('studio-villager-f'), '/studio-thumbs/templates/studio-villager-f.png?v=1700000000');
+  assert.equal(thumbs.templateThumbUrl('../escape'), null, 'Path traversal template IDs must be rejected');
+
+  // Gate D MEDIUM #4: npcPortraitUrl uses rendered disk hash, never an unrendered pending hash
+  const npcId = '11111111-2222-3333-4444-555555555555';
+  fs.mkdirSync(path.join(tdir, 'npcs'), { recursive: true });
+  fs.writeFileSync(path.join(tdir, 'npcs', `${npcId}.png`), Buffer.from([137, 80, 78, 71]));
+  fs.writeFileSync(path.join(tdir, 'npcs', `${npcId}.hash`), 'aaaa1111bbbb2222');
+  thumbs.reloadManifest();
+  assert.equal(
+    thumbs.npcPortraitUrl(npcId, 'studio-custom', 'ffff9999eeee8888'),
+    `/studio-thumbs/npcs/${npcId}.png?v=aaaa1111`,
+    'Portrait cache buster must track actual rendered disk hash, not unrendered pending hash',
+  );
+
+  const added = f.catalog.registerModItems(thumbs.getModCatalogSeeds());
+  assert.equal(added, 1);
+  assert.equal(f.catalog.modCount, 1);
+  const modOnly = f.catalog.search('', 'body', 0, 40, 'mod');
+  assert.equal(modOnly.total, 1);
+  assert.equal(modOnly.items[0].desc, '800:CustomMod.esp');
+  assert.equal(modOnly.items[0].isMod, true);
+  const vanillaOnly = f.catalog.search('', 'body', 0, 40, 'vanilla');
+  assert.equal(vanillaOnly.items.some(i => i.isMod), false);
 });

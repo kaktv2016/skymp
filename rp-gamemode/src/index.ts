@@ -37,7 +37,17 @@ if (globals.mp !== undefined) {
     const assetsRoot=process.env.FROSTVEIL_BLUEPRINT_ASSETS?path.resolve(process.env.FROSTVEIL_BLUEPRINT_ASSETS):fs.existsSync(packagedAssets)?packagedAssets:path.resolve(path.dirname(path.dirname(config.gamemodePath)),'blueprint-editor','dist');
     editorOptions={storageRoot:'rp-blueprints',assetsRoot,port:Number(portText)};
   }
-  const runtime = createRuntime(globals.mp,{npc:{storageRoot:'rp-npcs',presetStorageRoot:'rp-npc-presets',blueprintStorageRoot:'rp-blueprints'},economy:{storageRoot:'rp-economy'},...(authority?{admin:{authorize:authority.authorize}}:{}),...(editorOptions?{blueprintEditor:editorOptions}:{}),...(preview?{courier:{...courierConfig,development:true,beaconPreview:true}}:{})});
+  let studioThumbs:{thumbsDir:string;serverDir:string;scriptsDir?:string}|undefined;
+  try{
+    const cfg=JSON.parse(fs.readFileSync('server-settings.json','utf8'));
+    const dataDir=typeof cfg.dataDir==='string'&&cfg.dataDir.trim()?cfg.dataDir.trim():'data';
+    const thumbsDir=path.resolve(dataDir,'studio-thumbs');
+    const scriptsCand=typeof cfg.gamemodePath==='string'?path.resolve(path.dirname(path.dirname(cfg.gamemodePath)),'scripts'):'';
+    studioThumbs={thumbsDir,serverDir:process.cwd(),...(scriptsCand&&fs.existsSync(scriptsCand)?{scriptsDir:scriptsCand}:{})};
+  }catch{
+    studioThumbs={thumbsDir:path.resolve('data','studio-thumbs'),serverDir:process.cwd()};
+  }
+  const runtime = createRuntime(globals.mp,{npc:{storageRoot:'rp-npcs',presetStorageRoot:'rp-npc-presets',blueprintStorageRoot:'rp-blueprints',studioThumbs},economy:{storageRoot:'rp-economy'},...(authority?{admin:{authorize:authority.authorize}}:{}),...(editorOptions?{blueprintEditor:editorOptions}:{}),...(preview?{courier:{...courierConfig,development:true,beaconPreview:true}}:{})});
   globals[key] = runtime;
   runtime.start().then(() => {
     console.log(blueprintEditor?'[rp] Phase 2.1/2.2 foundation and Blueprint Studio ready':'[rp] Phase 2.1 foundation ready; Phase 2.2 chat transport registered; in-game verification pending');

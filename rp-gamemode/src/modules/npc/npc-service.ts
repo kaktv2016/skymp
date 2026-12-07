@@ -87,20 +87,33 @@ function updateNpcPose(ctx:any){
  const freshPose=ctx.state.npcPoseActor!==id;
  if(freshPose){actor.enableAI(true);actor.setDontMove(true);ctx.state.npcPoseActor=id;}
  actor.clearKeepOffsetFromActor();
- const movement=ctx._model.movement;
- if(movement){Object.assign(movement,{pos:p.pos.slice(),rot:p.rot.slice(),worldOrCell:worldId,runMode:'Standing',direction:0,speed:0,isInJumpState:false,lookAt:undefined});}
- // A stock translation can start after the initial anchor pass. Cancel it
- // before a corrective move as well: MoveTo does not cancel that controller.
- // Never infer a correction from animation floats or clamp engine blending.
  const anchor=p.cell+'|'+p.pos.join(',')+'|'+p.rot.join(',');
+ const anchorChanged=ctx.state.npcPoseAnchor!==anchor;
+ ctx.state.npcPoseAnchor=anchor;
+ const anim=p.anim;
+ const hasActiveAnim=!!(anim&&typeof anim.id==='string'&&anim.id!=='default'&&typeof anim.event==='string');
  const actual=[r.getPositionX(),r.getPositionY(),r.getPositionZ()],pitch=r.getAngleX(),roll=r.getAngleY(),nativeYaw=r.getAngleZ();
  if(![...actual,pitch,roll,nativeYaw].every(Number.isFinite))return;
  const horizontal=Math.hypot(actual[0]-p.pos[0],actual[1]-p.pos[1]),vertical=Math.abs(actual[2]-p.pos[2]),yaw=Math.abs(((nativeYaw-p.rot[2]+540)%360)-180);
  // Authored position/yaw are authoritative; native pitch/roll are presentation,
- // not evidence of travel. Keep the original positional envelope, never rebase
- // it to successive observations or force a grounded actor upright every frame.
- const positionOutside=horizontal>2||vertical>64,yawOutside=yaw>1;
+ // not evidence of travel. During an active idle animation, allow natural torso/root
+ // sway without snapping yaw every frame, while enforcing explicit admin transforms
+ // and strict standing bounds when idle is 'default'.
+ const positionOutside=hasActiveAnim?(horizontal>24||vertical>64):(horizontal>2||vertical>64);
+ const yawOutside=hasActiveAnim?((freshPose||anchorChanged)&&yaw>1):(yaw>1);
  const corrected=positionOutside||yawOutside,reason=positionOutside?(yawOutside?'POSITION_AND_YAW':'POSITION'):(yawOutside?'YAW':'IN_BOUNDS');
+ // Keep ctx._model.movement ALWAYS intact (FormView requires it for cell transitions & appearance respawns).
+ // When actively playing an idle inside safe bounds, feed observed pos/rot so FormView's 2-second
+ // applyMovement sees zero delta and never jolts the idle, while updateNpcPose still guards p.pos/p.rot.
+ const movement=ctx._model?.movement;
+ if(movement){
+  const smoothIdle=hasActiveAnim&&!freshPose&&!anchorChanged&&!corrected;
+  Object.assign(movement,{
+   pos:smoothIdle?actual.slice():p.pos.slice(),
+   rot:smoothIdle?[pitch,roll,nativeYaw]:p.rot.slice(),
+   worldOrCell:worldId,runMode:'Standing',direction:0,speed:0,isInJumpState:false,lookAt:undefined,
+  });
+ }
  if(freshPose||ctx.state.npcTranslationAnchor!==anchor||corrected){ctx.state.npcTranslationAnchor=anchor;try{r.stopTranslation();}catch(error){if(typeof sp.printConsole==='function')sp.printConsole('[Frostveil NPC] stopTranslation failed ref='+id+': '+String(error));}}
  if(corrected){
   ctx.state.npcPoseCorrections=(ctx.state.npcPoseCorrections??0)+1;
@@ -109,15 +122,30 @@ function updateNpcPose(ctx:any){
  }
  // Server-allowlisted NPC animation / pose trigger (preview & persistent idle).
  // Routes through FormView's ctx._model.animation -> applyAnimation() so SkyMP's
- // 0xff idle hook (allowedIdles) whitelists and plays Idle* events reliably!
- const anim=p.anim;
+ // 0xff idle hook (allowedIdles) whitelists and plays Idle* events reliably,
+ // with a 2-step IdleForceDefaultState transition when switching between active idles.
  if(anim&&typeof anim.event==='string'&&typeof anim.id==='string'){
   const animKey=id+':'+anim.id+':'+anim.nonce;
   if(ctx.state.npcAnimKey!==animKey){
+   const nowAnim=Date.now();
+   const prevAnimId=typeof ctx.state.npcLastAnimId==='string'?ctx.state.npcLastAnimId:'';
    if(freshPose){
-    ctx.state.npcAnimPendingAt=Date.now()+950;
-   }else if(!ctx.state.npcAnimPendingAt||Date.now()>=ctx.state.npcAnimPendingAt){
+    ctx.state.npcAnimPendingAt=nowAnim+950;
+   }else if(prevAnimId&&prevAnimId!=='default'&&anim.id!=='default'&&prevAnimId!==anim.id&&ctx.state.npcAnimResetKey!==animKey){
+    ctx.state.npcAnimResetKey=animKey;
+    ctx.state.npcAnimPendingAt=nowAnim+220;
+    try{
+     if(ctx._model&&typeof ctx._model==='object'){
+      const seq=(ctx.state.npcAnimSeq||0)+1;
+      ctx.state.npcAnimSeq=seq;
+      ctx._model.animation={animEventName:'IdleForceDefaultState',numChanges:seq+100000};
+     }else if(sp.Debug&&typeof sp.Debug.sendAnimationEvent==='function'){
+      sp.Debug.sendAnimationEvent(actor,'IdleForceDefaultState');
+     }
+    }catch{}
+   }else if(!ctx.state.npcAnimPendingAt||nowAnim>=ctx.state.npcAnimPendingAt){
     ctx.state.npcAnimKey=animKey;
+    ctx.state.npcLastAnimId=anim.id;
     ctx.state.npcAnimPendingAt=0;
     try{
      if(ctx._model&&typeof ctx._model==='object'){
@@ -150,13 +178,14 @@ function updateNpcPose(ctx:any){
  }
 }
 
-/** Neighbor equipment updater: applies visual outfit overrides cleanly on all streaming clients. */
+/** Neighbor equipment updater: applies visual outfit overrides cleanly on all streaming clients,
+ * refreshes 3D NiNodes, and performs bounded post-spawn self-heal checks after reconnect/appearance load. */
 function updateNpcEquipment(ctx:any){
  const p=ctx.value,r=ctx.refr,sp=ctx.sp;
  if(!p||!r||r.isDeleted()||!r.is3DLoaded())return;
  const actor=sp.Actor.from(r);if(!actor)return;
- // Prevent FormView's delayed vanilla model.equipment pass from overwriting active Studio outfits on restart/reconnect.
- if(p.clear!==true&&ctx._model&&ctx._model.equipment){
+ // Prevent FormView's delayed vanilla model.equipment pass from overwriting active Studio outfits or forced strips.
+ if((p.clear!==true||p.forceStrip===true)&&ctx._model&&ctx._model.equipment){
   ctx._model.equipment=undefined;
  }
  const id=r.getFormID();
@@ -166,51 +195,89 @@ function updateNpcEquipment(ctx:any){
   ctx.state.npcEquipSpawnAt=now;
   ctx.state.npcEquipKey='';
   ctx.state.npcEquipAppliedOverride=false;
+  ctx.state.npcEquipAppliedAt=0;
+  ctx.state.npcEquipVerifyStep=0;
  }
- const targetKey=id+':'+(p.clear?'clear':'eq')+':'+p.revision;
- if(ctx.state.npcEquipKey===targetKey)return;
- // If a newly streaming player sees a clear marker on an NPC that never had an override
+ const badMenuOpen=!!(sp.Ui&&typeof sp.Ui.isMenuOpen==='function'&&(sp.Ui.isMenuOpen('InventoryMenu')||sp.Ui.isMenuOpen('FavoritesMenu')||sp.Ui.isMenuOpen('MagicMenu')||sp.Ui.isMenuOpen('ContainerMenu')||sp.Ui.isMenuOpen('Crafting Menu')));
+ const resolveItems=()=>{
+  const entries:any[]=[];
+  const forms:any[]=[];
+  const items=Array.isArray(p.items)?p.items:[];
+  for(let i=0;i<items.length;i++){
+   const item=items[i];
+   if(!item||typeof item.desc!=='string')continue;
+   const parts=item.desc.split(':');
+   if(parts.length!==2)continue;
+   const form=sp.Game.getFormFromFile(parseInt(parts[0],16),parts[1]);
+   if(!form)continue;
+   const entry:any={baseId:form.getFormID(),count:1};
+   if(item.wornLeft)entry.wornLeft=true;else entry.worn=true;
+   entries.push(entry);
+   forms.push(form);
+  }
+  return {entries,forms};
+ };
+ const applyItems=(entries:any[])=>{
+  actor.removeAllItems(null,false,true);
+  actor.unequipAll();
+  actor.removeAllItems(null,false,true);
+  if(entries.length>0&&typeof sp.setInventory==='function'){
+   sp.setInventory(id,{entries});
+  }
+  if(typeof actor.queueNiNodeUpdate==='function'){
+   try{actor.queueNiNodeUpdate();}catch{}
+  }
+ };
+ const targetKey=id+':'+(p.clear?(p.forceStrip?'strip':'clear'):'eq')+':'+p.revision;
+ if(ctx.state.npcEquipKey===targetKey){
+  // Bounded post-spawn verification: heals outfit if SpawnProcess, applyAppearance NiNode rebuild,
+  // or a delayed hoster change knocked items off after reconnect (at +1.8s and +4.2s, max 2 checks).
+  if(p.clear!==true&&Array.isArray(p.items)&&p.items.length>0&&!badMenuOpen&&typeof actor.isEquipped==='function'){
+   const step=ctx.state.npcEquipVerifyStep||0;
+   const elapsed=now-(ctx.state.npcEquipAppliedAt||0);
+   if((step===0&&elapsed>=1800)||(step===1&&elapsed>=4200)){
+    ctx.state.npcEquipVerifyStep=step+1;
+    try{
+     const {entries,forms}=resolveItems();
+     const missing=forms.some((f:any)=>!actor.isEquipped(f));
+     if(missing&&entries.length>0){
+      applyItems(entries);
+      ctx.state.npcAnimKey='';
+      ctx.state.npcAnimPendingAt=now+250;
+     }
+    }catch{}
+   }
+  }
+  return;
+ }
+ // If a newly streaming player sees a vanilla clear marker on an NPC that never had an override
  // applied in this view, skip stripping so vanilla base OTFT stays intact.
- if(p.clear===true&&!ctx.state.npcEquipAppliedOverride){
+ if(p.clear===true&&p.forceStrip!==true&&!ctx.state.npcEquipAppliedOverride){
   ctx.state.npcEquipKey=targetKey;
   return;
  }
  // Wait briefly after fresh spawn so vanilla FormView initial equipment pass completes first.
  if(now-(ctx.state.npcEquipSpawnAt||0)<600)return;
  // Avoid SkyMP HUD disappearance bug when player has inventory/magic menus open.
- if(sp.Ui&&typeof sp.Ui.isMenuOpen==='function'&&(sp.Ui.isMenuOpen('InventoryMenu')||sp.Ui.isMenuOpen('FavoritesMenu')||sp.Ui.isMenuOpen('MagicMenu')||sp.Ui.isMenuOpen('ContainerMenu')||sp.Ui.isMenuOpen('Crafting Menu')))return;
+ if(badMenuOpen)return;
  ctx.state.npcEquipKey=targetKey;
  try{
   if(p.clear===true){
-   ctx.state.npcEquipAppliedOverride=false;
-   if(p.vanilla===true&&typeof actor.resetInventory==='function'){
+   ctx.state.npcEquipAppliedOverride=p.forceStrip===true;
+   ctx.state.npcEquipAppliedAt=now;
+   ctx.state.npcEquipVerifyStep=2;
+   if(p.vanilla===true&&p.forceStrip!==true&&typeof actor.resetInventory==='function'){
     actor.resetInventory();
+    if(typeof actor.queueNiNodeUpdate==='function'){try{actor.queueNiNodeUpdate();}catch{}}
    }else{
-    actor.removeAllItems(null,false,true);
-    actor.unequipAll();
-    actor.removeAllItems(null,false,true);
+    applyItems([]);
    }
   }else{
    ctx.state.npcEquipAppliedOverride=true;
-   actor.removeAllItems(null,false,true);
-   actor.unequipAll();
-   actor.removeAllItems(null,false,true);
-   const entries:any[]=[];
-   const items=Array.isArray(p.items)?p.items:[];
-   for(let i=0;i<items.length;i++){
-    const item=items[i];
-    if(!item||typeof item.desc!=='string')continue;
-    const parts=item.desc.split(':');
-    if(parts.length!==2)continue;
-    const form=sp.Game.getFormFromFile(parseInt(parts[0],16),parts[1]);
-    if(!form)continue;
-    const entry:any={baseId:form.getFormID(),count:1};
-    if(item.wornLeft)entry.wornLeft=true;else entry.worn=true;
-    entries.push(entry);
-   }
-   if(entries.length>0&&typeof sp.setInventory==='function'){
-    sp.setInventory(id,{entries});
-   }
+   ctx.state.npcEquipAppliedAt=now;
+   ctx.state.npcEquipVerifyStep=0;
+   const {entries}=resolveItems();
+   applyItems(entries);
   }
   // Re-trigger persistent pose after equipment swap so idle animations stay active.
   ctx.state.npcAnimKey='';
@@ -287,11 +354,46 @@ export class NpcService {
  private definitions:Definition[]=[];
  private selections=new Map<ActorId,{guid:string;id:string;revision?:number}>();
  private appearanceHashes=new Map<string,string>();
+ private changeListeners=new Set<(npc?:Definition)=>void>();
  private journal:EconomyJournal;
  private ready=false;
  private animPreviewNonce=1;
  private equipRevCounter=1;
  constructor(private native:NativeNpcApi,private adapter:SkyMpAdapter,directory:string,private allowed:(actor:ActorId)=>boolean,private log:(text:string)=>void,private options:NpcOptions={}){this.journal=new EconomyJournal(directory,undefined,undefined,512*1024,64*1024*1024);}
+
+ /** Subscribe to any NPC state mutation (from GUI Studio OR /npc chat commands). */
+ onChange(listener:(npc?:Definition)=>void):()=>void{
+  this.changeListeners.add(listener);
+  return ()=>{this.changeListeners.delete(listener);};
+ }
+ private emitChange(npc?:Definition){
+  for(const fn of [...this.changeListeners]){try{fn(npc?structuredClone(npc):undefined);}catch{}}
+ }
+ /** Only the original primary non-fixture Courier Guild Clerk is protected as Legacy. */
+ private isPrimaryLegacy(d:Definition):boolean{
+  if(d.template!=='clerk'||d.fixture)return false;
+  const first=this.definitions.find(v=>v.template==='clerk'&&!v.fixture);
+  return first?.id===d.id;
+ }
+ /** Keep server-side native inventory synced for studio-custom (0x7) actors so C++ EnsureBaseContainerAdded
+  * never spawns Skyrim's default starter Iron/Viking armor and reconnects always receive the saved outfit. */
+ private syncNativeInventory(d:Definition){
+  if(d.template!==STUDIO_CUSTOM_TEMPLATE||d.formId===null)return;
+  const entries:Array<{baseId:number;count:number;worn?:boolean;wornLeft?:boolean}>=[];
+  if(d.equipmentProfile&&d.equipmentProfile.items.length>0){
+   for(const item of d.equipmentProfile.items){
+    let baseId=0;
+    if(typeof this.native.getIdFromDesc==='function'){
+     try{const resolved=this.native.getIdFromDesc(item.desc);if(Number.isInteger(resolved)&&resolved>0)baseId=resolved;}catch{continue;}
+    }else{
+     baseId=parseInt(item.desc.split(':')[0]!,16);
+    }
+    if(!Number.isInteger(baseId)||baseId<=0)continue;
+    entries.push({baseId,count:1,...(item.wornLeft?{wornLeft:true}:{worn:true})});
+   }
+  }
+  try{this.native.set(d.formId,'inventory',{entries});}catch{}
+ }
 
  private hydrateAppearance=(id:string,ref:StoredAppearanceRef):AppearanceProfile=>{
   const raw=this.journal.peek(appearanceKey(id,ref.refHash));
@@ -318,12 +420,14 @@ export class NpcService {
   for(const d of this.definitions){
    if(d.animationProfile&&d.animationProfile.nonce>=maxAnimNonce)maxAnimNonce=d.animationProfile.nonce+1;
    if(d.equipmentProfile&&d.equipmentProfile.revision>=maxEquipRev)maxEquipRev=d.equipmentProfile.revision+1;
+  }
+  this.animPreviewNonce=maxAnimNonce;
+  this.equipRevCounter=maxEquipRev;
+  for(const d of this.definitions){
    if(d.formId===null)throw Error('Interrupted NPC provisioning: '+d.id);
    this.verify(d);
    this.apply(d);
   }
-  this.animPreviewNonce=maxAnimNonce;
-  this.equipRevCounter=maxEquipRev;
   this.ready=true;this.log('[rp-npc] ready definitions='+this.definitions.length);
  }catch(e){this.ready=false;this.log('[rp-npc] unavailable; existing data preserved: '+String(e));}}
 
@@ -338,7 +442,7 @@ export class NpcService {
     enabled:d.enabled,
     deleted:d.deleted,
     template:d.template,
-    isLegacy:d.template==='clerk',
+    isLegacy:this.isPrimaryLegacy(d),
     supportsAppearance:d.template===STUDIO_CUSTOM_TEMPLATE,
     equipmentCount:d.equipmentProfile?.items.length??0,
     animationId:d.animationProfile?.id??'default',
@@ -358,21 +462,29 @@ export class NpcService {
     enabled:d.enabled,
     deleted:d.deleted,
     policy:policyOf(d),
-    isLegacy:d.template==='clerk',
+    isLegacy:this.isPrimaryLegacy(d),
     supportsAppearance:d.template===STUDIO_CUSTOM_TEMPLATE,
     hasAppearance:d.appearanceProfile!==null,
+    appearanceHash:d.appearanceProfile?sha256Hex({...d.appearanceProfile.appearance,name:''}):null,
     appearanceSummary:d.appearanceProfile?{
      source:d.appearanceProfile.source,
      presetId:d.appearanceProfile.presetId??null,
      isFemale:d.appearanceProfile.appearance.isFemale,
      raceId:d.appearanceProfile.appearance.raceId,
      weight:d.appearanceProfile.appearance.weight,
+     skinColor:d.appearanceProfile.appearance.skinColor,
+     hairColor:d.appearanceProfile.appearance.hairColor,
     }:null,
     equipment:d.equipmentProfile?structuredClone(d.equipmentProfile):null,
     animation:d.animationProfile?structuredClone(d.animationProfile):null,
     revision:d.revision??1,
    };
   });
+ }
+ /** Return all active/saved studio-custom definitions for background portrait warm-up. */
+ listCustomAppearanceDefinitions():Definition[]{
+  if(!this.ready)return [];
+  return this.definitions.filter(d=>d.template===STUDIO_CUSTOM_TEMPLATE&&d.appearanceProfile!==null).map(d=>structuredClone(d));
  }
  listStudioTemplates(){return listStudioTemplates(this.native);}
  resolveCrosshairNpc(actor:ActorId,targetFormId:number){
@@ -405,6 +517,7 @@ export class NpcService {
   if(next.revision!==undefined)next.revision++;
   this.save(this.definitions.map(v=>v.id===current.id?next:v));
   try{this.apply(next,current);}catch(e){this.ready=false;throw e;}
+  this.emitChange(next);
   return next;
  }
 
@@ -429,6 +542,12 @@ export class NpcService {
   const spawnY=adminLoc.pos[1]+Math.cos(rad)*dist;
   const faceAdminYaw=((adminLoc.rot[2]+180)%360+360)%360;
   const spawnLoc:TransformLocation={cell:adminLoc.cell,pos:[spawnX,spawnY,adminLoc.pos[2]],rot:[0,0,faceAdminYaw]};
+  // Validate cell resolution BEFORE saving to journal so an unloaded plugin cell cannot leave formId:null.
+  if(tpl===STUDIO_CUSTOM_TEMPLATE&&typeof this.native.getIdFromDesc==='function'){
+   let cellId=0;
+   try{cellId=this.native.getIdFromDesc(spawnLoc.cell);}catch{cellId=0;}
+   if(!Number.isInteger(cellId)||cellId<=0)throw Error('Cannot resolve spawn cell in loaded ESM/ESP: '+spawnLoc.cell);
+  }
 
   let appearanceProfile:AppearanceProfile|null=null;
   if(tpl===STUDIO_CUSTOM_TEMPLATE){
@@ -440,7 +559,7 @@ export class NpcService {
     appearance:sanitizeAppearanceData(rawAppearance,name),
    };
   }
-  const equipmentProfile:EquipmentProfile|null=opts.equipment&&opts.equipment.length>0
+  const equipmentProfile:EquipmentProfile|null=Array.isArray(opts.equipment)&&(opts.equipment.length>0||tpl!==STUDIO_CUSTOM_TEMPLATE)
    ?validateEquipmentProfile({version:1,revision:++this.equipRevCounter,items:opts.equipment})
    :null;
 
@@ -468,6 +587,7 @@ export class NpcService {
    this.apply(d);
   }catch(e){this.ready=false;throw e;}
   this.log(`[rp-npc-studio] actor=${actor.toString(16)} create=${d.id} template=${tpl}`);
+  this.emitChange(d);
   return structuredClone(d);
  }
 
@@ -503,7 +623,7 @@ export class NpcService {
   this.requireStudioAdmin(actor);
   const current=this.requireStudioNpc(npcId);
   const next=structuredClone(current);
-  if(items===null||items.length===0){
+  if(items===null){
    next.equipmentProfile=null;
   }else{
    next.equipmentProfile=validateEquipmentProfile({version:1,revision:++this.equipRevCounter,items});
@@ -587,7 +707,7 @@ export class NpcService {
    next.policy={...policyOf(next),combat:patch.combat};
   }
   if(patch.deleted!==undefined){
-   if(patch.deleted&&current.template==='clerk')throw Error('Legacy Courier Guild Clerk cannot be deleted; use Reset to Default or Disable instead');
+   if(patch.deleted&&this.isPrimaryLegacy(current))throw Error('Legacy Courier Guild Clerk cannot be deleted; use Reset to Default or Disable instead');
    next.deleted=patch.deleted;
    next.enabled=!patch.deleted;
   }else if(patch.enabled!==undefined){
@@ -602,7 +722,7 @@ export class NpcService {
  studioResetLegacy(actor:ActorId,npcId:string){
   this.requireStudioAdmin(actor);
   const current=this.requireStudioNpc(npcId,true);
-  if(current.template!=='clerk')throw Error('Reset to Default is only for Legacy Courier Guild Clerk');
+  if(!this.isPrimaryLegacy(current))throw Error('Reset to Default is only for Legacy Courier Guild Clerk');
   const next=structuredClone(current);
   next.name='Courier Guild Clerk';
   next.equipmentProfile=null;
@@ -694,9 +814,13 @@ export class NpcService {
  private spawnNativeActor(templateId:string,baseId:number,location:TransformLocation):number{
   if(templateId===STUDIO_CUSTOM_TEMPLATE){
    if(typeof this.native.createActor!=='function')throw Error('Native createActor API unavailable for Custom Appearance NPCs');
-   let cellId=parseInt(location.cell.split(':')[0]!,16);
+   let cellId=0;
    if(typeof this.native.getIdFromDesc==='function'){
-    try{const resolved=this.native.getIdFromDesc(location.cell);if(Number.isInteger(resolved)&&resolved>0)cellId=resolved;}catch{}
+    const resolved=this.native.getIdFromDesc(location.cell);
+    if(!Number.isInteger(resolved)||resolved<=0)throw Error('Unresolvable cell for custom NPC: '+location.cell);
+    cellId=resolved;
+   }else{
+    cellId=parseInt(location.cell.split(':')[0]!,16);
    }
    return this.native.createActor(0,[location.pos[0],location.pos[1],location.pos[2]],location.rot[2],cellId,-1);
   }
@@ -712,7 +836,7 @@ export class NpcService {
   const t=this.template(id);if(this.definitions.length>=MAX_NPCS)throw Error(`NPC limit reached (${MAX_NPCS} including deleted)`);
   const d:Definition={id:randomUUID(),template:id,name:name??t.displayName,location:upright(location??this.adapter.fullLocation(actor)),enabled:true,deleted:false,formId:null,appearanceProfile:null,equipmentProfile:null,dialogueProfile:null,...(isDevTemplate?{templateAssignment:(t as {assignment:TemplateAssignment}).assignment,revision:1}:isStudioTemplateId(id)?{revision:1}:{}),...(fixture?{fixture}:{})};
   this.save([...this.definitions,d]);
-  try{const form=this.spawnNativeActor(id,t.baseId,d.location);if(!Number.isInteger(form)||form<0xff000000||form>0xffffffff)throw Error('Invalid spawned actor');this.native.setEnabled(form,false);this.native.set(form,TAG,d.id);d.formId=form;this.save(this.definitions.map(v=>v.id===d.id?d:v));this.apply(d);}catch(e){this.ready=false;throw e;}return d;
+  try{const form=this.spawnNativeActor(id,t.baseId,d.location);if(!Number.isInteger(form)||form<0xff000000||form>0xffffffff)throw Error('Invalid spawned actor');this.native.setEnabled(form,false);this.native.set(form,TAG,d.id);d.formId=form;this.save(this.definitions.map(v=>v.id===d.id?d:v));this.apply(d);}catch(e){this.ready=false;throw e;}this.emitChange(d);return d;
  }
  private fixtureCommand(actor:ActorId,args:string[]){const dev=this.options.development;if(!dev||!dev.verifyIsolated()||!/^[a-z][a-z0-9-]{0,47}$/.test(dev.isolationId)||dev.templates.length!==2||new Set(dev.templates).size!==2||args.length!==1||!['create','list','cleanup'].includes(args[0]!))throw Error('Development fixture disabled or invalid; isolated assets required');
   // Validate both before reserving either; no partial pair on invalid catalog.
@@ -744,12 +868,17 @@ export class NpcService {
   if(d.template===STUDIO_CUSTOM_TEMPLATE&&d.appearanceProfile!==null&&(!previous||JSON.stringify(previous.appearanceProfile)!==JSON.stringify(d.appearanceProfile))){
    this.native.set(d.formId!,'appearance',{...d.appearanceProfile.appearance,name:d.name});
   }
-  const equipChanged=!previous?d.equipmentProfile!==null:JSON.stringify(previous.equipmentProfile)!==JSON.stringify(d.equipmentProfile);
+  const equipChanged=!previous?(d.equipmentProfile!==null||d.template===STUDIO_CUSTOM_TEMPLATE):JSON.stringify(previous.equipmentProfile)!==JSON.stringify(d.equipmentProfile);
   if(equipChanged){
-   if(d.equipmentProfile!==null){
+   this.syncNativeInventory(d);
+   if(d.equipmentProfile!==null&&d.equipmentProfile.items.length>0){
     this.native.set(d.formId!,EQUIP,{revision:d.equipmentProfile.revision,items:d.equipmentProfile.items.map(i=>({desc:i.desc,...(i.wornLeft?{wornLeft:true}:{})}))});
+   }else if(d.equipmentProfile!==null&&d.equipmentProfile.items.length===0){
+    this.native.set(d.formId!,EQUIP,{clear:true,vanilla:false,forceStrip:true,revision:d.equipmentProfile.revision});
+   }else if(d.template===STUDIO_CUSTOM_TEMPLATE){
+    this.native.set(d.formId!,EQUIP,{clear:true,vanilla:false,forceStrip:true,revision:++this.equipRevCounter});
    }else{
-    this.native.set(d.formId!,EQUIP,{clear:true,vanilla:d.template!==STUDIO_CUSTOM_TEMPLATE,revision:++this.equipRevCounter});
+    this.native.set(d.formId!,EQUIP,{clear:true,vanilla:true,revision:++this.equipRevCounter});
    }
   }
   if(!previous||previous.enabled!==d.enabled||previous.deleted!==d.deleted)this.native.setEnabled(d.formId!,d.enabled&&!d.deleted&&(!isDevTemplate||this.options.development?.canStream?.()!==false));
@@ -791,7 +920,7 @@ export class NpcService {
      else return fail('Invalid command; /npc help');
      const isDevTemplate=d.template!=='clerk'&&!isStudioTemplateId(d.template);
      if(isDevTemplate&&this.options.development?.qualifiedIdentity&&!/:(Skyrim|Update|Dawnguard|HearthFires|Dragonborn)\.esm$/i.test(d.location.cell))return fail('Development fixture supports verified official cells/worlds only');
-     if(JSON.stringify(d)!==JSON.stringify(current)){if(d.revision!==undefined)d.revision++;this.save(this.definitions.map(v=>v.id===d.id?d:v));try{this.apply(d,current);}catch(e){this.ready=false;throw e;}if(d.revision!==undefined)selection.revision=d.revision;}message='NPC updated: '+d.name;
+     if(JSON.stringify(d)!==JSON.stringify(current)){if(d.revision!==undefined)d.revision++;this.save(this.definitions.map(v=>v.id===d.id?d:v));try{this.apply(d,current);}catch(e){this.ready=false;throw e;}if(d.revision!==undefined)selection.revision=d.revision;this.emitChange(d);}message='NPC updated: '+d.name;
     }
    }
    this.log(`[rp-npc] actor=${actor.toString(16)} command=${command} result=ok`);return {ok:true,data:{systemMessage:message}};

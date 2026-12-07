@@ -4,7 +4,7 @@ import type { SkyMpAdapter } from '../../engine/adapter';
 import type { NpcService } from './npc-service';
 import { MAX_NPCS } from './npc-service';
 import { ANIMATION_CATALOG } from './animation-catalog';
-import { EquipmentEntry, EquipmentSlot, NpcItemCatalog } from './item-catalog';
+import { CatalogOriginFilter, EquipmentEntry, EquipmentSlot, NpcItemCatalog, normalizeFormDesc } from './item-catalog';
 import { NpcPresetStore } from './preset-store';
 import type { BlueprintStore } from '../dialogue/blueprint-store';
 import { STUDIO_CUSTOM_TEMPLATE } from './vanilla-templates';
@@ -12,13 +12,22 @@ import { STUDIO_CUSTOM_TEMPLATE } from './vanilla-templates';
 export const STUDIO_PROPERTY = 'frostveilNpcStudio';
 export const STUDIO_EVENT = '_frostveilNpcStudio';
 
+export interface StudioThumbProvider {
+  itemThumbUrl(desc: string): string | null;
+  templateThumbUrl(templateId: string): string | null;
+  npcPortraitUrl(npcId: string, templateId: string, appearanceHash?: string | null): string | null;
+  ensureItemThumb?(desc: string): void;
+}
+
 interface StudioSession {
   token: string;
   identity: string;
   selectedId: string | null;
   query: string;
   slot: EquipmentSlot | '';
+  origin: CatalogOriginFilter;
   offset: number;
+  liveWornCount: number | null;
   seq: number;
   lastActionAt: number;
   previewedNpcs: Set<string>;
@@ -31,6 +40,7 @@ interface ActorRateState {
 }
 
 const VALID_SLOTS = new Set<string>(['', 'head', 'body', 'hands', 'feet', 'accessory', 'weapon-right', 'weapon-left']);
+const VALID_ORIGINS = new Set<string>(['all', 'vanilla', 'mod']);
 const MAX_PACKET_BYTES = 24 * 1024;
 const MAX_ACTIONS_PER_MINUTE = 180;
 
@@ -43,6 +53,7 @@ export interface StudioRuntimeDeps {
   principal: (actor: ActorId) => string | null;
   publish: (actor: ActorId, payload: unknown) => void;
   openRaceMenu?: (actor: ActorId) => void;
+  thumbs?: StudioThumbProvider;
   log: (message: string) => void;
   blueprints?: BlueprintStore;
   now?: () => number;
@@ -53,6 +64,7 @@ export class NpcStudioRuntime {
   private readonly rateLimits = new Map<ActorId, ActorRateState>();
   private readonly now: () => number;
   private toastSeq = 0;
+  private suppressingActor: ActorId | null = null;
 
   constructor(private readonly deps: StudioRuntimeDeps) {
     this.now = deps.now ?? Date.now;
@@ -86,7 +98,7 @@ export class NpcStudioRuntime {
     return this.sessions.has(actor);
   }
 
-  openForActor(actor: ActorId, crosshairFormId?: number): boolean {
+  openForActor(actor: ActorId, crosshairFormId?: number, liveWornRaw?: unknown): boolean {
     try {
       if (!this.deps.allowed(actor) || !this.deps.npc.isReady) return false;
       const identity = this.identity(actor);
@@ -102,6 +114,7 @@ export class NpcStudioRuntime {
         selectedId = (npcs.find(n => n.enabled && !n.deleted) ?? npcs[0])?.id ?? null;
       }
 
+      const verifiedWorn = this.validateLiveWorn(liveWornRaw);
       const now = this.now();
       const session: StudioSession = {
         token: randomUUID(),
@@ -109,7 +122,9 @@ export class NpcStudioRuntime {
         selectedId,
         query: existing?.query ?? '',
         slot: existing?.slot ?? '',
+        origin: existing?.origin ?? 'all',
         offset: existing?.offset ?? 0,
+        liveWornCount: verifiedWorn !== null ? verifiedWorn.length : (existing?.liveWornCount ?? null),
         seq: (existing?.seq ?? 0) + 1,
         lastActionAt: now,
         previewedNpcs: existing?.previewedNpcs ?? new Set<string>(),
@@ -121,6 +136,58 @@ export class NpcStudioRuntime {
     } catch {
       return false;
     }
+  }
+
+  refreshOpenSessions(): void {
+    if (!this.deps.npc.isReady) return;
+    for (const [actor, session] of [...this.sessions.entries()]) {
+      if (actor === this.suppressingActor) continue;
+      try {
+        if (!this.deps.allowed(actor) || this.identity(actor) !== session.identity) {
+          this.close(actor);
+          continue;
+        }
+        this.pushSnapshot(actor, session, null);
+      } catch {
+        this.close(actor);
+      }
+    }
+  }
+
+  /**
+   * Authoritatively validate client-reported live worn FormDescs against loaded server ESM/ESP ARMO/WEAP records.
+   * Enforces exclusive single-slot occupancy (consistent with equipItem) and returns [] when admin is naked.
+   */
+  private validateLiveWorn(raw: unknown): EquipmentEntry[] | null {
+    if (raw === undefined) return null;
+    if (!Array.isArray(raw)) return null;
+    const result: EquipmentEntry[] = [];
+    const seen = new Set<string>();
+    const occupiedSlots = new Set<EquipmentSlot>();
+    const limit = Math.min(raw.length, 32);
+    for (let i = 0; i < limit; i++) {
+      const entry = raw[i];
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const obj = entry as Record<string, unknown>;
+      if (typeof obj.desc !== 'string' || !obj.desc.trim()) continue;
+      const wornLeft = obj.wornLeft === true;
+      const preferredName = typeof obj.name === 'string' ? obj.name : undefined;
+      let verified: EquipmentEntry;
+      try {
+        verified = this.deps.catalog.verifyItem(obj.desc, preferredName, undefined, wornLeft);
+      } catch {
+        // Non-ARMO/WEAP or internal non-playable worn forms are skipped cleanly.
+        continue;
+      }
+      const key = verified.desc.toLowerCase() + ':' + (verified.wornLeft ? 'L' : 'R');
+      if (seen.has(key)) continue;
+      if (verified.slot !== 'accessory' && occupiedSlots.has(verified.slot)) continue;
+      seen.add(key);
+      if (verified.slot !== 'accessory') occupiedSlots.add(verified.slot);
+      result.push(verified);
+      if (result.length >= 16) break;
+    }
+    return result;
   }
 
   close(actor: ActorId): void {
@@ -142,6 +209,7 @@ export class NpcStudioRuntime {
     for (const actor of [...this.sessions.keys()]) {
       this.close(actor);
     }
+    this.rateLimits.clear();
   }
 
   connectionEvent(user: unknown): void {
@@ -172,8 +240,19 @@ export class NpcStudioRuntime {
   }
 
   private pushSnapshot(actor: ActorId, session: StudioSession, toast: { kind: 'ok' | 'err'; text: string } | null): void {
+    const thumbs = this.deps.thumbs;
     const npcs = this.deps.npc.listAllForStudio(actor).map(n => ({
       ...n,
+      portraitUrl: thumbs?.npcPortraitUrl(n.id, n.template, n.appearanceHash) ?? null,
+      equipment: n.equipment
+        ? {
+            ...n.equipment,
+            items: n.equipment.items.map(i => ({
+              ...i,
+              thumbUrl: thumbs?.itemThumbUrl(i.desc) ?? null,
+            })),
+          }
+        : null,
       dialogueGraphId: this.deps.blueprints?.assignmentOf(n.id) ?? (n.isLegacy ? 'courier-clerk' : null),
     }));
     if (session.selectedId && !npcs.some(n => n.id === session.selectedId)) {
@@ -182,8 +261,22 @@ export class NpcStudioRuntime {
     const dialogues = this.deps.blueprints
       ? this.deps.blueprints.list().filter(g => g.version > 0).map(g => ({ id: g.id, version: g.version }))
       : [];
-    const catalog = this.deps.catalog.search(session.query, session.slot, session.offset, 40);
+    const catalog = this.deps.catalog.search(session.query, session.slot, session.offset, 48, session.origin);
+    const catalogItems = catalog.items.map(item => {
+      const thumbUrl = thumbs?.itemThumbUrl(item.desc) ?? null;
+      if (!thumbUrl) thumbs?.ensureItemThumb?.(item.desc);
+      return { ...item, thumbUrl };
+    });
     const gear = this.deps.catalog.inspectActorGear(actor);
+    const adminBag = gear.bag.map(item => {
+      const thumbUrl = thumbs?.itemThumbUrl(item.desc) ?? null;
+      if (!thumbUrl) thumbs?.ensureItemThumb?.(item.desc);
+      return { ...item, thumbUrl };
+    });
+    const templates = this.deps.npc.listStudioTemplates().map(t => ({
+      ...t,
+      thumbUrl: thumbs?.templateThumbUrl(t.id) ?? null,
+    }));
     session.seq++;
     this.deps.publish(actor, {
       closed: false,
@@ -192,18 +285,21 @@ export class NpcStudioRuntime {
       selectedId: session.selectedId,
       maxNpcs: MAX_NPCS,
       npcs,
-      templates: this.deps.npc.listStudioTemplates(),
+      templates,
       animations: ANIMATION_CATALOG,
       presets: this.deps.presets.listSummary(),
       dialogues,
       catalog: {
         query: session.query,
         slot: session.slot,
+        origin: session.origin,
         offset: session.offset,
         total: catalog.total,
-        items: catalog.items,
+        modCount: this.deps.catalog.modCount,
+        items: catalogItems,
       },
-      adminBag: gear.bag,
+      adminBag,
+      liveWornCount: session.liveWornCount ?? gear.worn.length,
       toast: toast ? { ...toast, seq: ++this.toastSeq } : null,
     });
   }
@@ -227,7 +323,7 @@ export class NpcStudioRuntime {
         const crosshair = typeof p.crosshairFormId === 'number' && Number.isSafeInteger(p.crosshairFormId)
           ? p.crosshairFormId
           : undefined;
-        return this.openForActor(actor, crosshair);
+        return this.openForActor(actor, crosshair, p.liveWorn);
       }
 
       const session = this.sessions.get(actor);
@@ -244,11 +340,12 @@ export class NpcStudioRuntime {
       }
 
       if (p.op === 'openRaceMenu') {
+        const budget = this.consumeRateBudget(actor);
+        if (budget !== 'ok') return false;
+        this.close(actor);
         if (typeof this.deps.openRaceMenu !== 'function') {
-          this.pushSnapshot(actor, session, { kind: 'err', text: 'เซิร์ฟเวอร์ไม่รองรับการเปิด RaceMenu อัตโนมัติ' });
           return false;
         }
-        this.close(actor);
         this.deps.openRaceMenu(actor);
         this.deps.log(`[rp-npc-studio] openRaceMenu actor=${actor.toString(16)}`);
         return true;
@@ -264,12 +361,15 @@ export class NpcStudioRuntime {
       session.lastActionAt = this.now();
 
       let toast: { kind: 'ok' | 'err'; text: string } | null = null;
+      this.suppressingActor = actor;
       try {
         toast = this.handleAction(actor, session, p);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Operation failed';
         this.deps.log(`[rp-npc-studio] op=${p.op} actor=${actor.toString(16)} rejected=${msg}`);
         toast = { kind: 'err', text: msg.slice(0, 160) };
+      } finally {
+        this.suppressingActor = null;
       }
       this.pushSnapshot(actor, session, toast);
       return toast?.kind !== 'err';
@@ -297,14 +397,18 @@ export class NpcStudioRuntime {
     if (op === 'searchCatalog') {
       const query = typeof p.query === 'string' ? p.query.slice(0, 64) : '';
       const slot = typeof p.slot === 'string' && VALID_SLOTS.has(p.slot) ? (p.slot as EquipmentSlot | '') : '';
+      const origin = typeof p.origin === 'string' && VALID_ORIGINS.has(p.origin) ? (p.origin as CatalogOriginFilter) : session.origin;
       const offset = typeof p.offset === 'number' && Number.isInteger(p.offset) && p.offset >= 0 ? p.offset : 0;
       session.query = query;
       session.slot = slot;
+      session.origin = origin;
       session.offset = offset;
       return null;
     }
 
     if (op === 'refreshAdminBag') {
+      const verifiedWorn = this.validateLiveWorn(p.liveWorn);
+      if (verifiedWorn !== null) session.liveWornCount = verifiedWorn.length;
       return { kind: 'ok', text: 'รีเฟรชรายการไอเทมในกระเป๋าแล้ว' };
     }
 
@@ -312,7 +416,11 @@ export class NpcStudioRuntime {
       const template = typeof p.template === 'string' ? p.template : STUDIO_CUSTOM_TEMPLATE;
       const name = typeof p.name === 'string' && p.name.trim() ? p.name.trim() : undefined;
       const copyEquipment = p.copyEquipment === true;
-      const gear = copyEquipment ? this.deps.catalog.inspectActorGear(actor).worn : undefined;
+      const liveWorn = this.validateLiveWorn(p.liveWorn);
+      if (liveWorn !== null) session.liveWornCount = liveWorn.length;
+      const gear = copyEquipment
+        ? (liveWorn !== null ? liveWorn : this.deps.catalog.inspectActorGear(actor).worn)
+        : undefined;
       const created = this.deps.npc.studioCreate(actor, {
         template,
         ...(name !== undefined ? { name } : {}),
@@ -351,8 +459,9 @@ export class NpcStudioRuntime {
 
     if (op === 'restoreNpc') {
       const npcId = this.requireId(p);
-      this.deps.npc.studioUpdateMeta(actor, npcId, { deleted: false });
-      return { kind: 'ok', text: 'กู้คืน NPC แล้ว' };
+      const restored = this.deps.npc.studioUpdateMeta(actor, npcId, { deleted: false });
+      session.selectedId = restored.id;
+      return { kind: 'ok', text: `กู้คืน NPC "${restored.name}" เรียบร้อย` };
     }
 
     if (op === 'resetLegacy') {
@@ -417,10 +526,27 @@ export class NpcStudioRuntime {
 
     if (op === 'copyMyEquipment') {
       const npcId = this.requireId(p);
+      const liveWorn = this.validateLiveWorn(p.liveWorn);
+      if (liveWorn !== null) {
+        session.liveWornCount = liveWorn.length;
+        this.deps.npc.studioSetEquipment(actor, npcId, liveWorn);
+        return {
+          kind: 'ok',
+          text: liveWorn.length > 0
+            ? `คัดลอกชุดที่สวมใส่อยู่จริง (${liveWorn.length} ชิ้น) เรียบร้อย`
+            : 'คัดลอกชุดจากตัวคุณแล้ว (ตัวละครคุณไม่ได้สวมใส่อุปกรณ์)',
+        };
+      }
       const gear = this.deps.catalog.inspectActorGear(actor).worn;
       if (!gear.length) throw new Error('ตัวละครของคุณไม่ได้สวมใส่ชุดหรืออาวุธใดอยู่');
       this.deps.npc.studioSetEquipment(actor, npcId, gear);
       return { kind: 'ok', text: `คัดลอกชุดจากตัวคุณ (${gear.length} ชิ้น) เรียบร้อย` };
+    }
+
+    if (op === 'stripEquipment') {
+      const npcId = this.requireId(p);
+      this.deps.npc.studioSetEquipment(actor, npcId, []);
+      return { kind: 'ok', text: 'ถอดชุดและอาวุธทั้งหมดออกจาก NPC แล้ว' };
     }
 
     if (op === 'equipItem') {
@@ -446,11 +572,12 @@ export class NpcStudioRuntime {
     if (op === 'unequipItem') {
       const npcId = this.requireId(p);
       if (typeof p.desc !== 'string') throw new Error('Invalid item FormDesc');
+      const normalizedDesc = normalizeFormDesc(p.desc).toLowerCase();
       const wornLeft = p.wornLeft === true;
       const current = this.deps.npc.lookup(npcId);
       if (!current) throw new Error('Unknown NPC');
       const existing: EquipmentEntry[] = current.equipmentProfile?.items ? structuredClone(current.equipmentProfile.items) : [];
-      const next = existing.filter(e => !(e.desc.toLowerCase() === p.desc?.toString().toLowerCase() && (!!e.wornLeft) === wornLeft));
+      const next = existing.filter(e => !(e.desc.toLowerCase() === normalizedDesc && (!!e.wornLeft) === wornLeft));
       this.deps.npc.studioSetEquipment(actor, npcId, next.length > 0 ? next : null);
       return { kind: 'ok', text: next.length > 0 ? 'ถอดชิ้นส่วนออกแล้ว' : 'ถอดชิ้นส่วนสุดท้ายออกแล้ว (คืนค่าชุดเดิม)' };
     }

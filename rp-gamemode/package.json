@@ -6,6 +6,7 @@
   "description": "Original additive RP foundation for the pinned SkyMP engine",
   "scripts": {
     "build": "node scripts/build.cjs",
+    "build:studio-thumbs": "python scripts/build-studio-thumbs.py",
     "test": "node scripts/build.cjs && node --test tests/*.test.cjs",
     "test:profile": "node scripts/build.cjs && node --test tests/profile.test.cjs tests/profile-client.test.cjs tests/chat.test.cjs tests/chat-client.test.cjs tests/engine-identity.test.cjs tests/runtime.test.cjs tests/command-registry.test.cjs",
     "test:dice": "node scripts/build.cjs && node --test tests/dice.test.cjs tests/chat.test.cjs tests/command-registry.test.cjs tests/profile.test.cjs",

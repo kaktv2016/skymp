@@ -29,7 +29,13 @@ function createMockDom() {
       },
       get textContent() { return this._text; },
       set textContent(v) { this._text = String(v); },
+      getAttribute(k) { return this.attributes.get(k) ?? null; },
       setAttribute(k, v) { this.attributes.set(k, String(v)); },
+      addEventListener(type, fn) {
+        if (!this._ev) this._ev = new Map();
+        if (!this._ev.has(type)) this._ev.set(type, []);
+        this._ev.get(type).push(fn);
+      },
       appendChild(child) {
         child.parentNode = node;
         this.children.push(child);
@@ -58,9 +64,12 @@ function createMockDom() {
   }
 
   const body = makeNode('body');
+  const head = makeNode('head');
   const document = {
     body,
+    head,
     createElement: tag => makeNode(tag),
+    createElementNS: (_ns, tag) => makeNode(tag),
     getElementById(id) {
       const stack = [...body.children];
       while (stack.length) {
@@ -243,7 +252,7 @@ test('npcStudioBrowser renders XSS-safe DOM with textContent only and handles ES
   const root = document.getElementById('fv-npc-studio');
   assert.ok(root);
 
-  // Traverse entire DOM tree: zero SCRIPT, IMG, or native SELECT elements (CEF OSR cannot render native select popups)
+  // Traverse entire DOM tree: zero SCRIPT, zero native SELECT, and every IMG strictly validated to /studio-thumbs/*.png
   const allNodes = [];
   const stack = [root];
   while (stack.length) {
@@ -251,8 +260,53 @@ test('npcStudioBrowser renders XSS-safe DOM with textContent only and handles ES
     allNodes.push(n);
     stack.push(...n.children);
   }
-  assert.equal(allNodes.some(n => n.tagName === 'SCRIPT' || n.tagName === 'IMG' || n.tagName === 'SELECT'), false);
+  assert.equal(allNodes.some(n => n.tagName === 'SCRIPT' || n.tagName === 'SELECT'), false);
+  const imgs = allNodes.filter(n => n.tagName === 'IMG');
+  assert.ok(imgs.every(i => typeof i.src === 'string' && /\/studio-thumbs\/(items|templates|npcs)\/[a-z0-9_-]+\.png/i.test(i.src)));
   assert.ok(allNodes.some(n => n.textContent.includes('<script>alert(1)</script>')));
+
+  // Square "+" Add NPC tile appears immediately after the last active NPC tile inside the NPC gallery
+  const npcGallery = allNodes.find(n => n.getAttribute('data-gallery') === 'npcs');
+  assert.ok(npcGallery);
+  assert.equal(npcGallery.children.at(-1).getAttribute('data-action'), 'open-create-npc');
+
+  // Deleted legacy NPC ALWAYS renders Restore button (never hidden behind isLegacy)
+  const deletedLegacyPayload = {
+    ...payload,
+    seq: 2,
+    npcs: [{ ...payload.npcs[0], isLegacy: true, deleted: true, enabled: false, portraitUrl: '/studio-thumbs/templates/clerk.png?v=1' }],
+  };
+  runBrowser(deletedLegacyPayload);
+  const nodesAfterDel = [];
+  const sDel = [document.getElementById('fv-npc-studio')];
+  while (sDel.length) { const c = sDel.shift(); nodesAfterDel.push(c); sDel.push(...c.children); }
+  assert.ok(nodesAfterDel.some(n => n.getAttribute('data-action') === 'restore-npc'), 'Deleted NPC must always show Restore button');
+  assert.ok(nodesAfterDel.some(n => n.tagName === 'IMG' && n.src.includes('/studio-thumbs/templates/clerk.png')), 'Valid portrait URL must render IMG');
+
+  // Attacker-forged portraitUrl (javascript: / external URL) is strictly rejected (zero IMG rendered)
+  runBrowser({ ...payload, seq: 3, npcs: [{ ...payload.npcs[0], portraitUrl: 'javascript:alert(1)' }] });
+  const nodesAfterBadUrl = [];
+  const sBad = [document.getElementById('fv-npc-studio')];
+  while (sBad.length) { const c = sBad.shift(); nodesAfterBadUrl.push(c); sBad.push(...c.children); }
+  assert.equal(nodesAfterBadUrl.some(n => n.tagName === 'IMG'), false, 'Forged non-studio-thumbs image URL must be blocked');
+
+  // Scroll preservation across snapshot updates (e.g. scrolling Animations list & clicking an animation does NOT jump back to top!)
+  const animBtn = nodesAfterBadUrl.find(n => n.getAttribute('data-rail-id') === 'anim');
+  assert.ok(animBtn);
+  animBtn.onclick();
+  const animRoot1 = document.getElementById('fv-npc-studio');
+  const findByScrollKey = (r, key) => {
+    const q = [r];
+    while (q.length) { const c = q.shift(); if (c.getAttribute('data-scroll-key') === key) return c; q.push(...c.children); }
+    return null;
+  };
+  const animScroll1 = findByScrollKey(animRoot1, 'anim-gallery');
+  assert.ok(animScroll1);
+  animScroll1.scrollTop = 420;
+  // Server pushes new snapshot after clicking an animation -> scrollTop MUST remain 420!
+  runBrowser({ ...payload, seq: 4 });
+  const animScroll2 = findByScrollKey(document.getElementById('fv-npc-studio'), 'anim-gallery');
+  assert.equal(animScroll2.scrollTop, 420, 'Scroll position must be preserved across snapshot re-renders');
 
   // Pressing Escape sends close message
   let prevented = false;
@@ -261,7 +315,7 @@ test('npcStudioBrowser renders XSS-safe DOM with textContent only and handles ES
     keyCode: 27,
     isComposing: false,
     preventDefault() { prevented = true; },
-    stopImmediatePropagation() {},
+    stopPropagation() {},
   });
   assert.equal(prevented, true);
   assert.deepEqual(sent.at(-1), { channel: 'fv-npc-studio', body: { op: 'close', token: 'tok-xss' } });
@@ -269,4 +323,65 @@ test('npcStudioBrowser renders XSS-safe DOM with textContent only and handles ES
   // Closed payload removes drawer completely
   runBrowser({ closed: true });
   assert.equal(document.getElementById('fv-npc-studio'), null);
+});
+
+test('npcStudioSources reads live worn equipment (including ESL 0xFE mods & naked []) and injects thumbOrigin', () => {
+  const sources = npcStudioSources();
+  const handlers = {};
+  const sentEvents = [];
+  const executedJs = [];
+  const wornByMask = new Map([
+    [0x04, { getFormID: () => 0x00013952, getName: () => 'Steel Armor' }],
+    [0x01, { getFormID: () => 0xfe002010, getName: () => 'Light Mod Crown' }],
+  ]);
+  const player = {
+    getWornForm: mask => wornByMask.get(mask) || null,
+    getEquippedShield: () => null,
+    getEquippedWeapon: left => (left ? null : { getFormID: () => 0x00013989, getName: () => 'Steel Sword' }),
+  };
+  const sp = {
+    storage: {},
+    settings: { 'skymp5-client': { 'server-ip': '127.0.0.1', 'server-port': 7777 } },
+    browser: {
+      isVisible: () => false, setVisible() {},
+      isFocused: () => false, setFocused() {},
+      executeJavaScript: code => executedJs.push(code),
+    },
+    Ui: { isMenuOpen: () => false, isTextInputEnabled: () => false },
+    mpClientPlugin: { isConnected: () => true },
+    Armor: { from: f => f },
+    Game: {
+      getCurrentCrosshairRef: () => null,
+      getPlayer: () => player,
+      getModName: idx => (idx === 0 ? 'Skyrim.esm' : ''),
+      getLightModName: idx => (idx === 2 ? 'HairArmor.esl' : ''),
+    },
+    on(event, fn) { handlers[event] = fn; return { event, fn }; },
+    once() {},
+    unsubscribe() {},
+  };
+  const ctx = {
+    sp,
+    _expired: false,
+    sendEvent: payload => sentEvents.push(payload),
+    getMyFormIdInServerFormat: () => 0xff000001,
+    getFormIdInServerFormat: id => id,
+  };
+  vm.runInNewContext(sources.event, { ctx, Date });
+
+  // Open via F8 -> attaches liveWorn with standard + ESL FormDescs
+  handlers.buttonEvent({ isDown: true, isRepeating: false, device: 0, code: 66 });
+  handlers.update();
+  assert.equal(sentEvents[0].op, 'open');
+  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents[0].liveWorn.map(x => x.desc))), ['10:HairArmor.esl', '13952:Skyrim.esm', '13989:Skyrim.esm']);
+
+  // Receive snapshot -> injects thumbOrigin http://127.0.0.1:3000
+  vm.runInNewContext(sources.owner, { ctx: { sp, value: { closed: false, token: 't-live', seq: 1, npcs: [] } } });
+  assert.ok(executedJs.at(-1).includes('"thumbOrigin":"http://127.0.0.1:3000"'));
+
+  // Strip admin naked -> copyMyEquipment sends explicit empty liveWorn: [] (never falls back to Viking armor!)
+  wornByMask.clear();
+  player.getEquippedWeapon = () => null;
+  handlers.browserMessage({ arguments: ['fv-npc-studio', JSON.stringify({ op: 'copyMyEquipment', npcId: 'n1', token: 't-live' })] });
+  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents.at(-1).liveWorn)), []);
 });

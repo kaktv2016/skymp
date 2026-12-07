@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 export type EquipmentSlot =
   | 'head'
   | 'body'
@@ -15,6 +17,41 @@ export interface CatalogItem {
   recordType: 'ARMO' | 'WEAP';
   category: string;
   source: 'catalog' | 'admin-worn' | 'admin-bag';
+  isMod?: boolean;
+  thumbKey?: string;
+}
+
+export type CatalogOriginFilter = 'all' | 'vanilla' | 'mod';
+
+export interface ModCatalogSeed {
+  desc: string;
+  name?: string;
+  slot?: EquipmentSlot;
+  category?: string;
+}
+
+const OFFICIAL_PLUGINS = new Set([
+  'skyrim.esm',
+  'update.esm',
+  'dawnguard.esm',
+  'hearthfires.esm',
+  'dragonborn.esm',
+]);
+
+export function isModFormDesc(desc: string): boolean {
+  const idx = desc.indexOf(':');
+  if (idx < 0) return false;
+  return !OFFICIAL_PLUGINS.has(desc.slice(idx + 1).toLowerCase());
+}
+
+/**
+ * Deterministic, collision-free hex-hash thumbnail key (strictly `item_[0-9a-f]{16}`).
+ * Using hex-only digits guarantees zero path traversal and avoids SkyMP ui.ts's
+ * unescaped `/.es[mpl]/` and `/.bsa/` static-file 403 filters for all vanilla & mod plugins.
+ */
+export function thumbKeyForDesc(desc: string): string {
+  const normalized = normalizeFormDesc(desc);
+  return 'item_' + createHash('sha256').update(normalized.toLowerCase()).digest('hex').slice(0, 16);
 }
 
 export interface EquipmentEntry {
@@ -89,7 +126,7 @@ const CURATED_SEEDS: readonly RawCatalogSeed[] = [
   { desc: '13954:Skyrim.esm', name: 'Steel Helmet', slot: 'head', recordType: 'ARMO', category: 'Armor' },
   { desc: '13959:Skyrim.esm', name: 'Steel Plate Helmet', slot: 'head', recordType: 'ARMO', category: 'Armor' },
   { desc: '13922:Skyrim.esm', name: 'Leather Helmet', slot: 'head', recordType: 'ARMO', category: 'Armor' },
-  { desc: '2150d:Skyrim.esm', name: 'Whiterun Guard Helmet', slot: 'head', recordType: 'ARMO', category: 'Guard' },
+  { desc: '21615:Skyrim.esm', name: 'Whiterun Guard Helmet', slot: 'head', recordType: 'ARMO', category: 'Guard' },
   { desc: '13962:Skyrim.esm', name: 'Ebony Helmet', slot: 'head', recordType: 'ARMO', category: 'Armor' },
   { desc: '1393a:Skyrim.esm', name: 'Glass Helmet', slot: 'head', recordType: 'ARMO', category: 'Armor' },
   { desc: '1391d:Skyrim.esm', name: 'Elven Helmet', slot: 'head', recordType: 'ARMO', category: 'Armor' },
@@ -349,6 +386,17 @@ export function validateEquipmentProfile(value: unknown): EquipmentProfile | nul
   return { version: 1, revision: obj.revision, items };
 }
 
+function isNonPlayableArmor(fields?: readonly { type: string; data: Uint8Array }[], editorId?: string): boolean {
+  if (editorId && /^(skin|naked|fx|dummy)/i.test(editorId)) return true;
+  if (!fields) return false;
+  for (const field of fields) {
+    if (field.type === 'BODT' && field.data && field.data.byteLength >= 8) {
+      if ((field.data[4]! & 0x10) !== 0) return true;
+    }
+  }
+  return false;
+}
+
 export class NpcItemCatalog {
   private readonly items: CatalogItem[] = [];
   private readonly byDesc = new Map<string, CatalogItem>();
@@ -360,14 +408,17 @@ export class NpcItemCatalog {
   private resolveRecord(desc: string): { baseId: number; recordType: 'ARMO' | 'WEAP'; fields?: readonly { type: string; data: Uint8Array }[] | undefined; editorId?: string | undefined } | null {
     const normalized = normalizeFormDesc(desc);
     const [hex] = normalized.split(':');
-    let baseId = parseInt(hex!, 16);
+    let baseId = 0;
     if (typeof this.native.getIdFromDesc === 'function') {
       try {
         const resolved = this.native.getIdFromDesc(normalized);
-        if (Number.isInteger(resolved) && resolved > 0) baseId = resolved;
+        if (!Number.isInteger(resolved) || resolved <= 0) return null;
+        baseId = resolved;
       } catch {
         return null;
       }
+    } else {
+      baseId = parseInt(hex!, 16);
     }
     try {
       const res = this.native.lookupEspmRecordById(baseId);
@@ -401,10 +452,67 @@ export class NpcItemCatalog {
         recordType: resolved.recordType,
         category: seed.category,
         source: 'catalog',
+        isMod: isModFormDesc(normalized),
+        thumbKey: thumbKeyForDesc(normalized),
       };
       this.items.push(item);
       this.byDesc.set(key, item);
     }
+  }
+
+  /**
+   * Register modded ARMO/WEAP records discovered from loaded non-vanilla ESP/ESL plugins.
+   * Every entry is authoritatively verified against loaded server ESM/ESP records before entering the catalog.
+   */
+  registerModItems(seeds: readonly ModCatalogSeed[]): number {
+    let added = 0;
+    for (const seed of seeds) {
+      if (!seed || typeof seed.desc !== 'string') continue;
+      let normalized: string;
+      try {
+        normalized = normalizeFormDesc(seed.desc);
+      } catch {
+        continue;
+      }
+      const key = normalized.toLowerCase();
+      if (this.byDesc.has(key)) continue;
+      const resolved = this.resolveRecord(normalized);
+      if (!resolved) continue;
+      const isWeap = resolved.recordType === 'WEAP';
+      const slot: EquipmentSlot = isWeap
+        ? (seed.slot === 'weapon-left' ? 'weapon-left' : 'weapon-right')
+        : classifySlotFromRecord('ARMO', resolved.fields, false);
+      const fallbackName = extractFullName(resolved.fields, this.native.getLocalizedString?.bind(this.native)) ?? resolved.editorId ?? normalized;
+      const safeName = (typeof seed.name === 'string' && seed.name.trim() && !/[\x00-\x1f\x7f-\x9f]/.test(seed.name))
+        ? seed.name.trim().slice(0, 64)
+        : fallbackName.slice(0, 64);
+      const pluginName = normalized.split(':')[1] ?? 'Mod';
+      const rawCat = typeof seed.category === 'string' && !/[\x00-\x1f\x7f-\x9f]/.test(seed.category) ? seed.category.trim() : '';
+      const item: CatalogItem = {
+        desc: normalized,
+        baseId: resolved.baseId,
+        name: safeName,
+        slot,
+        recordType: resolved.recordType,
+        category: rawCat ? rawCat.slice(0, 32) : pluginName.replace(/\.(esp|esm|esl)$/i, '').slice(0, 32),
+        source: 'catalog',
+        isMod: isModFormDesc(normalized),
+        thumbKey: thumbKeyForDesc(normalized),
+      };
+      this.items.push(item);
+      this.byDesc.set(key, item);
+      added++;
+      if (this.items.length >= 2000) break;
+    }
+    return added;
+  }
+
+  listAll(): readonly CatalogItem[] {
+    return this.items;
+  }
+
+  get modCount(): number {
+    return this.items.filter(i => i.isMod).length;
   }
 
   get size(): number {
@@ -430,15 +538,20 @@ export class NpcItemCatalog {
     }
     const resolved = this.resolveRecord(normalized);
     if (!resolved) throw new Error('Item is not a loaded ARMO/WEAP record: ' + normalized);
+    if (resolved.recordType === 'ARMO' && isNonPlayableArmor(resolved.fields, resolved.editorId)) {
+      throw new Error('Item is non-playable internal armor record: ' + normalized);
+    }
     const isWeap = resolved.recordType === 'WEAP';
     const slot: EquipmentSlot = isWeap
       ? (wornLeft || preferredSlot === 'weapon-left' ? 'weapon-left' : 'weapon-right')
       : classifySlotFromRecord('ARMO', resolved.fields, false);
     const left = isWeap && slot === 'weapon-left';
-    const fallbackName = extractFullName(resolved.fields, this.native.getLocalizedString?.bind(this.native)) ?? resolved.editorId ?? normalized;
-    const safeName = (preferredName && preferredName.trim() && !/[\x00-\x1f\x7f-\x9f]/.test(preferredName))
+    // Server ESM FULL name is authoritative; client preferredName is only a fallback when localized FULL cannot be decoded.
+    const esmName = extractFullName(resolved.fields, this.native.getLocalizedString?.bind(this.native));
+    const cleanPreferred = (preferredName && preferredName.trim() && !/[\x00-\x1f\x7f-\x9f]/.test(preferredName))
       ? preferredName.trim().slice(0, 64)
-      : fallbackName.slice(0, 64);
+      : null;
+    const safeName = (esmName ?? cleanPreferred ?? resolved.editorId ?? normalized).slice(0, 64);
     return {
       desc: normalized,
       name: safeName,
@@ -447,12 +560,20 @@ export class NpcItemCatalog {
     };
   }
 
-  search(query = '', slot: EquipmentSlot | '' = '', offset = 0, limit = 40): { total: number; items: CatalogItem[] } {
+  search(
+    query = '',
+    slot: EquipmentSlot | '' = '',
+    offset = 0,
+    limit = 40,
+    origin: CatalogOriginFilter = 'all',
+  ): { total: number; items: CatalogItem[] } {
     const q = query.trim().toLowerCase();
-    const safeLimit = Math.max(1, Math.min(80, Math.floor(limit) || 40));
+    const safeLimit = Math.max(1, Math.min(120, Math.floor(limit) || 40));
     const safeOffset = Math.max(0, Math.floor(offset) || 0);
     const filtered = this.items.filter(item => {
       if (slot && item.slot !== slot) return false;
+      if (origin === 'vanilla' && item.isMod) return false;
+      if (origin === 'mod' && !item.isMod) return false;
       if (!q) return true;
       return (
         item.name.toLowerCase().includes(q) ||
@@ -510,8 +631,10 @@ export class NpcItemCatalog {
           name,
           slot,
           recordType: type,
-          category: desc.split(':')[1] ?? 'Mod',
+          category: (desc.split(':')[1] ?? 'Mod').replace(/\.(esp|esm|esl)$/i, ''),
           source,
+          isMod: isModFormDesc(desc),
+          thumbKey: thumbKeyForDesc(desc),
         };
       } catch {
         return null;
