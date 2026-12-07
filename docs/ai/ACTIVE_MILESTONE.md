@@ -3,9 +3,9 @@
 ```json
 {
   "schema": 1,
-  "milestone": "launcher-v2-v3-completion-integration",
+  "milestone": "launcher-cas-r2-live-migration",
   "revision": 1,
-  "approvedCommit": "35d4fa820aa8baf5f79fc982a08387c603380951",
-  "status": "ACCEPTED"
+  "approvedCommit": "71f1040843fa509d14ff6f184f0981f06e7a66bb",
+  "status": "APPROVED"
 }
 ```
