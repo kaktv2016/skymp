@@ -22,8 +22,8 @@
 - **`CAS-A7` Security, Regression & Packaging:** `AUTO_VERIFIED` — Gate C `frostveil-C-4a258478` (`649/649` exit 0), Playwright `4/4` PASS, Gate D `e1034b68` (`PASS_WITH_NOTES` -> 4/4 notes resolved), Gate F `frostveil-F-7d09f0c5` (exit 0 on `SkyrimRPLauncher-0.2.0-x64-local.exe` SHA-256 `6022ADF7...BEC10BF`), ASAR audit clean, `PUBLIC_RELEASE_READY: false`, `NO NEW SKYMP SERVER`.
 - **`CAS-A8` Final Thai Delivery Report:** `AUTO_VERIFIED` — `FROSTVEIL_CAS_R2_MIGRATION_FINAL_REPORT.md`.
 
-## Owner Checks (`OWNER_PENDING`)
+## Owner Checks (`ACCEPTED` on 2026-12-07 Asia/Bangkok)
 
-1. **`OC-CAS-01` (`OWNER_PENDING`):** Install updated local NSIS candidate (`perMachine: false`, SHA-256 `6022ADF7...BEC10BF`) over existing installation; confirm settings/backups preserved.
-2. **`OC-CAS-02` (`OWNER_PENDING`):** Press **Play** on existing verified Skyrim installation -> confirm CAS reuses existing files (near-zero download, fast warm verify) and launches Skyrim + connects to existing server cleanly.
-3. **`OC-CAS-03` (`OWNER_PENDING`):** Review `FROSTVEIL_CAS_R2_MIGRATION_FINAL_REPORT.md` (R2 before/after storage, deleted objects receipt, retained rollback/runtime objects, and future incremental publish instructions).
+1. **`OC-CAS-01` (`ACCEPTED`):** Owner installed updated local NSIS candidate (`perMachine: false`, `66c17321`, SHA-256 `6022ADF7...BEC10BF`) at `D:\Skyrim RP Launcher` over existing installation; settings/backups preserved cleanly.
+2. **`OC-CAS-02` (`ACCEPTED`):** Owner pressed **Play** on existing Skyrim installation -> real machine evidence in `D:\Skyrim RP Launcher Data`: `diagnostics.json` (`2026-12-07T12:29:28.924Z CAS play v1.0.22: 0 applied, 7391 reused, 0 B (0 req)` -> `12:29:40.398Z SKSE process started`), `cas-manifest-ledger.json` (`seq 1`), `cas-active-release.json` (`7,391` files), `cas-stat-cache.json` (`1.75 MB`), and clean game launch confirmed with zero errors.
+3. **`OC-CAS-03` (`ACCEPTED`):** Owner reviewed `FROSTVEIL_CAS_R2_MIGRATION_FINAL_REPORT.md` and issued explicit `ACCEPTED` approval on 2026-12-07. Milestone formally closed as **`ACCEPTED`** (`PUBLIC_RELEASE_READY: false`).
