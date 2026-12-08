@@ -10,10 +10,10 @@ Eliminate recurring manual metadata expiry outages for Frostveil Launcher while 
 ## Requirements
 
 1. **6-Hour Automation Cadence & Renewal Thresholds (Protected GitHub Actions Primary Model):**
-   - Check all 5 metadata classes every **6 hours** (`0 */6 * * *`) via Protected GitHub Actions workflow template (`docs/ops/metadata-renewal.workflow.yml`).
-   - Renew Runtime Policy and Server Pack when remaining validity is **`<= 96 hours`**.
+   - Check all 5 metadata classes every **6 hours at minute `:17`** (`17 */6 * * *`) via Protected GitHub Actions workflow template (`docs/ops/metadata-renewal.workflow.yml`), targeting GitHub's verified default branch (`main`, public repository) with `Required reviewers: OFF` and `Selected branches: main ONLY` so scheduled runs execute autonomously without PR exposure.
+   - Renew Runtime Policy and Server Pack when remaining validity is **`<= 96 hours`** (missed-run danger watchdog at `<= 72 hours`).
    - Renew Live Per-File CAS Manifest when remaining validity is **`<= 336 hours`** (14 days).
-   - Keep the workflow strictly as a template (`Automation Configured = NO`, `Automation Operational = NO`) — NEVER upload production private keys or copy into `.github/workflows/metadata-renewal.yml` without explicit Scoped Owner Approval.
+   - Keep the workflow strictly as a template (`Automation Configured = PENDING`, `Automation Operational = PENDING`) — NEVER upload production private keys or copy into `.github/workflows/metadata-renewal.yml` without explicit Scoped Owner Approval.
 2. **Strict Hard 7-Day TTL for Legacy Launcher `v0.2.0`:**
    - Strictly enforce `1..7` integer days for Runtime Policy (`runtime/steam-1170.json`) and Server Pack (`pack-v1.0.x`) so installed `v0.2.0` (`src/main/runtime/policy.ts:29`, `src/main/modpack/schema.ts:56`) never rejects renewed payloads.
    - Keep `src/main/` completely untouched; keep Phase B (long-lived content + short-lived freshness/revocation separation) strictly as Architecture Design & offline contract (`scripts/lib/freshness-envelope.mjs`) — NO Launcher maintenance release (`v0.2.x`).
