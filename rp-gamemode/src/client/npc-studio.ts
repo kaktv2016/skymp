@@ -40,9 +40,19 @@ export function installNpcStudioClient(ctx: any, source: string) {
   let actor = 0;
   let lastToggle = 0;
   let disposed = false;
-  let pendingKey = -1;
+  let pendingF8 = false;
+  let heldF8 = false;
   let cursorPainted = -1;
   const cursorLease = { hidden: false, previous: true, native: false, previousGold: false };
+
+  function diag(msg: string) {
+    try {
+      if (typeof sp.printConsole === 'function') sp.printConsole('[fv-npc-studio] ' + msg);
+    } catch {}
+    try {
+      if (typeof sp.writeLogs === 'function') sp.writeLogs('fvNpcStudio', msg);
+    } catch {}
+  }
 
   function computeThumbOrigin(): string {
     try {
@@ -59,50 +69,99 @@ export function installNpcStudioClient(ctx: any, source: string) {
     }
   }
 
-  function formToDesc(form: any): string | null {
-    if (!form || typeof form.getFormID !== 'function') return null;
-    const fid = form.getFormID() >>> 0;
+  function formIdToDesc(rawFid: number): string | null {
+    const fid = rawFid >>> 0;
     if (!fid || fid >= 0xff000000) return null;
     const modIdx = fid >>> 24;
     if (modIdx === 0xfe) {
       const lightIdx = (fid >>> 12) & 0xfff;
       const localId = fid & 0xfff;
       if (!localId) return null;
-      const plugin = typeof sp.Game?.getLightModName === 'function' ? sp.Game.getLightModName(lightIdx) : '';
+      const plugin = sp.Game && typeof sp.Game.getLightModName === 'function' ? sp.Game.getLightModName(lightIdx) : '';
       if (!plugin || typeof plugin !== 'string') return null;
       return localId.toString(16) + ':' + plugin;
     }
     const localId = fid & 0xffffff;
     if (!localId) return null;
-    let plugin = typeof sp.Game?.getModName === 'function' ? sp.Game.getModName(modIdx) : '';
+    let plugin = sp.Game && typeof sp.Game.getModName === 'function' ? sp.Game.getModName(modIdx) : '';
     if (!plugin && modIdx === 0) plugin = 'Skyrim.esm';
     if (!plugin || typeof plugin !== 'string') return null;
     return localId.toString(16) + ':' + plugin;
   }
 
+  function formToDesc(form: any): string | null {
+    if (!form || typeof form.getFormID !== 'function') return null;
+    return formIdToDesc(form.getFormID());
+  }
+
   function readLivePlayerWorn(): Array<{ desc: string; name?: string; wornLeft?: boolean }> | undefined {
     try {
-      if (!sp.Game || typeof sp.Game.getPlayer !== 'function') return undefined;
-      const pl = sp.Game.getPlayer();
-      if (!pl || typeof pl.getWornForm !== 'function') return undefined;
       const out: Array<{ desc: string; name?: string; wornLeft?: boolean }> = [];
       const seen: Record<string, boolean> = {};
-      const pushForm = (form: any, wornLeft: boolean) => {
-        const desc = formToDesc(form);
+      const pushEntry = (desc: string | null, name: string, wornLeft: boolean) => {
         if (!desc) return;
-        const key = desc.toLowerCase() + ':' + (wornLeft ? 'L' : 'R');
-        if (seen[key]) return;
-        seen[key] = true;
-        let name = '';
-        try {
-          if (typeof form.getName === 'function') name = String(form.getName() || '').trim().slice(0, 64);
-        } catch {}
+        const dedupeKey = desc.toLowerCase() + ':' + (wornLeft ? 'L' : 'R');
+        if (seen[dedupeKey]) return;
+        seen[dedupeKey] = true;
         const item: { desc: string; name?: string; wornLeft?: boolean } = { desc };
         if (name) item.name = name;
         if (wornLeft) item.wornLeft = true;
         out.push(item);
       };
-      // Scan all standard + mod Skyrim SE biped armor/clothing slots (30..61).
+
+      // Fast single native C++ call (same path SkyMP uses for live equipment sync).
+      if (typeof sp.getExtraContainerChanges === 'function') {
+        const changes = sp.getExtraContainerChanges(0x14);
+        if (Array.isArray(changes)) {
+          for (let i = 0; i < changes.length && out.length < 32; i++) {
+            const entry = changes[i];
+            if (!entry || typeof entry.baseId !== 'number' || !Array.isArray(entry.extendDataList)) continue;
+            let wornRight = false;
+            let wornLeft = false;
+            for (let j = 0; j < entry.extendDataList.length; j++) {
+              const extraList = entry.extendDataList[j];
+              if (!Array.isArray(extraList)) continue;
+              for (let k = 0; k < extraList.length; k++) {
+                const ex = extraList[k];
+                if (!ex || typeof ex !== 'object') continue;
+                if (ex.type === 'Worn') wornRight = true;
+                else if (ex.type === 'WornLeft') wornLeft = true;
+              }
+            }
+            if (!wornRight && !wornLeft) continue;
+            const desc = formIdToDesc(entry.baseId);
+            if (!desc) continue;
+            let name = '';
+            try {
+              if (sp.Game && typeof sp.Game.getFormEx === 'function') {
+                const form = sp.Game.getFormEx(entry.baseId);
+                if (form) {
+                  if (sp.Ammo && typeof sp.Ammo.from === 'function' && sp.Ammo.from(form)) continue;
+                  if (typeof form.getName === 'function') name = String(form.getName() || '').trim().slice(0, 64);
+                }
+              }
+            } catch {}
+            if (wornRight) pushEntry(desc, name, false);
+            if (wornLeft) pushEntry(desc, name, true);
+          }
+          return out.slice(0, 32);
+        }
+        return [];
+      }
+
+      // Fallback for unit-test environments without native getExtraContainerChanges.
+      if (!sp.Game || typeof sp.Game.getPlayer !== 'function') return undefined;
+      const pl = sp.Game.getPlayer();
+      if (!pl || typeof pl.getWornForm !== 'function') return undefined;
+      const pushForm = (form: any, wornLeft: boolean) => {
+        const desc = formToDesc(form);
+        if (!desc) return;
+        let name = '';
+        try {
+          if (typeof form.getName === 'function') name = String(form.getName() || '').trim().slice(0, 64);
+        } catch {}
+        pushEntry(desc, name, wornLeft);
+      };
       for (let bit = 0; bit < 30 && out.length < 32; bit++) {
         const mask = (1 << bit) >>> 0;
         let form: any = null;
@@ -223,7 +282,9 @@ export function installNpcStudioClient(ctx: any, source: string) {
 
   handles.push(
     sp.on('buttonEvent', (e: any) => {
-      if (e.isDown && !e.isRepeating && e.device === 0) pendingKey = e.code;
+      if (e && e.isDown && !e.isRepeating && e.device === 0 && e.code === F8_SCAN_CODE) {
+        pendingF8 = true;
+      }
     }),
   );
 
@@ -296,28 +357,44 @@ export function installNpcStudioClient(ctx: any, source: string) {
         cursorPainted = lastSeq;
       }
 
-      const keyCode = pendingKey;
-      pendingKey = -1;
+      let f8Down = false;
+      try {
+        if (sp.Input && typeof sp.Input.isKeyPressed === 'function') {
+          f8Down = !!sp.Input.isKeyPressed(F8_SCAN_CODE);
+        }
+      } catch {}
+      const f8Triggered = pendingF8 || (f8Down && !heldF8);
+      pendingF8 = false;
+      heldF8 = f8Down;
       const now = Date.now();
-      if (keyCode === F8_SCAN_CODE && now - lastToggle >= 400) {
+      if (f8Triggered && now - lastToggle >= 400) {
         if (shown) {
           lastToggle = now;
           close(true);
-        } else if (
-          !sp.browser.isFocused() &&
-          !sp.Ui.isTextInputEnabled() &&
-          !blocked() &&
-          sp.storage.__fvDialogueOpen !== true &&
-          sp.mpClientPlugin.isConnected()
-        ) {
-          lastToggle = now;
-          const ref = sp.Game.getCurrentCrosshairRef();
-          const crosshairFormId = ref && !ref.isDeleted() ? ctx.getFormIdInServerFormat(ref.getFormID()) : undefined;
-          const liveWorn = readLivePlayerWorn();
-          const openMsg: any = { op: 'open' };
-          if (crosshairFormId) openMsg.crosshairFormId = crosshairFormId;
-          if (liveWorn !== undefined) openMsg.liveWorn = liveWorn;
-          ctx.sendEvent(openMsg);
+        } else {
+          const isFocused = !!sp.browser.isFocused();
+          const isText = !!sp.Ui.isTextInputEnabled();
+          const isMenuBlocked = blocked();
+          const isDlg = sp.storage.__fvDialogueOpen === true;
+          const isConn = !!sp.mpClientPlugin.isConnected();
+          if (!isFocused && !isText && !isMenuBlocked && !isDlg && isConn) {
+            lastToggle = now;
+            let crosshairFormId: number | undefined = undefined;
+            try {
+              const ref = sp.Game && typeof sp.Game.getCurrentCrosshairRef === 'function' ? sp.Game.getCurrentCrosshairRef() : null;
+              if (ref && typeof ref.isDeleted === 'function' && !ref.isDeleted() && typeof ref.getFormID === 'function') {
+                const srvId = ctx.getFormIdInServerFormat(ref.getFormID());
+                if (typeof srvId === 'number' && srvId > 0) crosshairFormId = srvId;
+              }
+            } catch {}
+            const liveWorn = readLivePlayerWorn();
+            const openMsg: any = { op: 'open' };
+            if (crosshairFormId) openMsg.crosshairFormId = crosshairFormId;
+            if (liveWorn !== undefined) openMsg.liveWorn = liveWorn;
+            ctx.sendEvent(openMsg);
+          } else {
+            diag('F8 skipped focus=' + isFocused + ' text=' + isText + ' menu=' + isMenuBlocked + ' dlg=' + isDlg + ' conn=' + isConn);
+          }
         }
       }
 

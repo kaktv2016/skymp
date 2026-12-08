@@ -744,3 +744,43 @@ test('G3.1 Mod Auto-Catalog & StudioThumbService manifest loading, URL safety, a
   const vanillaOnly = f.catalog.search('', 'body', 0, 40, 'vanilla');
   assert.equal(vanillaOnly.items.some(i => i.isMod), false);
 });
+
+test('NpcItemCatalog authoritatively derives ARMO slot from ESM BOD2 bitmask and places verified curated seeds in exact tabs', () => {
+  const mkMask = mask => {
+    const buf = new Uint8Array(4);
+    new DataView(buf.buffer).setUint32(0, mask, true);
+    return [{ type: 'BOD2', data: buf }];
+  };
+  const recs = new Map([
+    [0xcee84, { type: 'ARMO', editorId: 'ClothesFineHat02', fields: mkMask(0x0002) }], // head
+    [0x4223b, { type: 'ARMO', editorId: 'ClothesMerchantHat', fields: mkMask(0x0002) }], // head
+    [0x1bca7, { type: 'ARMO', editorId: 'ClothesChefHat', fields: mkMask(0x0002) }], // head
+    [0x4223c, { type: 'ARMO', editorId: 'ClothesMerchantClothes', fields: mkMask(0x0004) }], // body
+    [0x13962, { type: 'ARMO', editorId: 'ArmorEbonyGauntlets', fields: mkMask(0x0008) }], // hands
+    [0x13963, { type: 'ARMO', editorId: 'ArmorEbonyHelmet', fields: mkMask(0x1002) }], // head
+    [0x1393a, { type: 'ARMO', editorId: 'ArmorGlassGauntlets', fields: mkMask(0x0008) }], // hands
+    [0x1393b, { type: 'ARMO', editorId: 'ArmorGlassHelmet', fields: mkMask(0x1002) }], // head
+    [0xd3ac4, { type: 'ARMO', editorId: 'ArmorThievesGuildGauntletsPlayer', fields: mkMask(0x0008) }], // hands
+    [0xcee7c, { type: 'ARMO', editorId: 'ArmorCompanionsBoots', fields: mkMask(0x0080) }], // feet
+    [0x214e0, { type: 'ARMO', editorId: 'ArmorGuardShieldWhiteRun', fields: mkMask(0x0200) }], // weapon-left
+    // Deliberately override 13952 (seed says body) with BOD2=FEET to prove ESM BOD2 is authoritative over seed.slot!
+    [0x13952, { type: 'ARMO', editorId: 'TestBootsOverride', fields: mkMask(0x0080) }],
+  ]);
+  const cat = new NpcItemCatalog({
+    lookupEspmRecordById: id => ({ record: recs.get(id) }),
+    getIdFromDesc: desc => parseInt(desc.split(':')[0], 16),
+  });
+  const byDesc = new Map(cat.listAll().map(i => [i.desc.toLowerCase(), i]));
+  assert.equal(byDesc.get('cee84:skyrim.esm')?.slot, 'head');
+  assert.equal(byDesc.get('4223b:skyrim.esm')?.slot, 'head');
+  assert.equal(byDesc.get('1bca7:skyrim.esm')?.slot, 'head');
+  assert.equal(byDesc.get('4223c:skyrim.esm')?.slot, 'body');
+  assert.equal(byDesc.get('13962:skyrim.esm')?.slot, 'hands');
+  assert.equal(byDesc.get('13963:skyrim.esm')?.slot, 'head');
+  assert.equal(byDesc.get('1393a:skyrim.esm')?.slot, 'hands');
+  assert.equal(byDesc.get('1393b:skyrim.esm')?.slot, 'head');
+  assert.equal(byDesc.get('d3ac4:skyrim.esm')?.slot, 'hands');
+  assert.equal(byDesc.get('cee7c:skyrim.esm')?.slot, 'feet');
+  assert.equal(byDesc.get('214e0:skyrim.esm')?.slot, 'weapon-left');
+  assert.equal(byDesc.get('13952:skyrim.esm')?.slot, 'feet', 'ESM BOD2 mask must override seed.slot');
+});

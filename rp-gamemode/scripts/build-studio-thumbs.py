@@ -125,14 +125,12 @@ def render_single_item_desc(
     fid = esp.resolve_desc(desc)
     if fid is None:
         return False
-    slot = slot_hint
-    if not slot:
-        if fid in esp.weapons:
-            slot = "weapon-right"
-        elif fid in esp.armors:
-            slot = classify_armor_slot(esp.armors[fid].bod2_mask)
-        else:
-            slot = "body"
+    if fid in esp.armors:
+        slot = classify_armor_slot(esp.armors[fid].bod2_mask)
+    elif fid in esp.weapons:
+        slot = "weapon-right"
+    else:
+        slot = slot_hint or "body"
     nif_path, tx_override = esp.resolve_item_nif(fid, slot)
     if not nif_path:
         return False

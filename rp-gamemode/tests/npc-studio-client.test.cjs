@@ -385,3 +385,83 @@ test('npcStudioSources reads live worn equipment (including ESL 0xFE mods & nake
   handlers.browserMessage({ arguments: ['fv-npc-studio', JSON.stringify({ op: 'copyMyEquipment', npcId: 'n1', token: 't-live' })] });
   assert.deepEqual(JSON.parse(JSON.stringify(sentEvents.at(-1).liveWorn)), []);
 });
+
+test('npcStudioSources opens via Input.isKeyPressed(66), resists non-F8 buttonEvent overwrite, and uses fast getExtraContainerChanges(0x14)', () => {
+  const sources = npcStudioSources();
+  const handlers = {};
+  const sentEvents = [];
+  let f8Pressed = false;
+  let nowMs = 10_000;
+  let containerChanges = [
+    { baseId: 0x00013952, extendDataList: [[{ type: 'Worn' }]] },
+    { baseId: 0x00013989, extendDataList: [[{ type: 'WornLeft' }]] },
+    { baseId: 0x0001397e, extendDataList: [[{ type: 'Count' }]] }, // not worn -> skipped
+    { baseId: 0x0001397f, extendDataList: [[{ type: 'Worn' }]] }, // mocked as Ammo -> skipped
+  ];
+
+  const sp = {
+    storage: {},
+    browser: {
+      isVisible: () => false, setVisible() {},
+      isFocused: () => false, setFocused() {},
+      executeJavaScript() {},
+    },
+    Ui: { isMenuOpen: () => false, isTextInputEnabled: () => false },
+    Input: { isKeyPressed: code => code === 66 && f8Pressed },
+    mpClientPlugin: { isConnected: () => true },
+    Ammo: { from: f => (f && f._isAmmo ? f : null) },
+    getExtraContainerChanges: formId => (formId === 0x14 ? containerChanges : null),
+    Game: {
+      // Simulate crosshair ref whose server-format conversion throws -> must NOT block F8 open!
+      getCurrentCrosshairRef: () => ({ isDeleted: () => false, getFormID: () => 0x00012345 }),
+      getFormEx: id => ({
+        _isAmmo: id === 0x0001397f,
+        getName: () => (id === 0x00013952 ? 'Steel Armor' : id === 0x00013989 ? 'Steel Sword' : 'Arrow'),
+      }),
+      getModName: idx => (idx === 0 ? 'Skyrim.esm' : ''),
+      getLightModName: () => '',
+    },
+    on(event, fn) { handlers[event] = fn; return { event, fn }; },
+    once() {},
+    unsubscribe() {},
+  };
+  const ctx = {
+    sp,
+    _expired: false,
+    sendEvent: payload => sentEvents.push(payload),
+    getMyFormIdInServerFormat: () => 0xff000001,
+    getFormIdInServerFormat: () => { throw new Error('unmapped static object'); },
+  };
+  const MockDate = { now: () => nowMs };
+  vm.runInNewContext(sources.event, { ctx, Date: MockDate });
+
+  // 1) F8 pressed via Input.isKeyPressed(66) ONLY (no buttonEvent at all!) -> opens Studio with fast getExtraContainerChanges worn items
+  f8Pressed = true;
+  handlers.update();
+  assert.equal(sentEvents.length, 1);
+  assert.equal(sentEvents[0].op, 'open');
+  assert.equal(sentEvents[0].crosshairFormId, undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents[0].liveWorn)), [
+    { desc: '13952:Skyrim.esm', name: 'Steel Armor' },
+    { desc: '13989:Skyrim.esm', name: 'Steel Sword', wornLeft: true },
+  ]);
+
+  // 2) Holding F8 across subsequent ticks must NOT re-trigger even after 400ms cooldown
+  nowMs += 1000;
+  handlers.update();
+  assert.equal(sentEvents.length, 1);
+
+  // Release F8
+  f8Pressed = false;
+  handlers.update();
+
+  // 3) Pressing F8 via buttonEvent followed immediately by another key (W=17) in the same frame must NOT lose F8!
+  nowMs += 1000;
+  containerChanges = []; // naked player
+  handlers.buttonEvent({ isDown: true, isRepeating: false, device: 0, code: 66 });
+  handlers.buttonEvent({ isDown: true, isRepeating: false, device: 0, code: 17 });
+  handlers.update();
+  assert.equal(sentEvents.length, 2);
+  assert.equal(sentEvents[1].op, 'open');
+  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents[1].liveWorn)), []);
+});

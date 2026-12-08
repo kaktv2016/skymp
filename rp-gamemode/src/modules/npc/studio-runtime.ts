@@ -313,13 +313,19 @@ export class NpcStudioRuntime {
       if (typeof p.op !== 'string') return false;
 
       if (!this.deps.allowed(actor) || !this.deps.npc.isReady) {
+        if (p.op === 'open') {
+          this.deps.log(`[rp-npc-studio] open rejected actor=${actor.toString(16)} allowed=${this.deps.allowed(actor)} ready=${this.deps.npc.isReady}`);
+        }
         this.close(actor);
         return false;
       }
 
       if (p.op === 'open') {
         const budget = this.consumeRateBudget(actor);
-        if (budget !== 'ok') return false;
+        if (budget !== 'ok') {
+          this.deps.log(`[rp-npc-studio] open rejected actor=${actor.toString(16)} reason=rate-limit`);
+          return false;
+        }
         const crosshair = typeof p.crosshairFormId === 'number' && Number.isSafeInteger(p.crosshairFormId)
           ? p.crosshairFormId
           : undefined;
