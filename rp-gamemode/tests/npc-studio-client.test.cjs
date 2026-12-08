@@ -143,13 +143,13 @@ test('npcStudioSources installs F8 hotkey, crosshair auto-select, cursor lease, 
   vm.runInNewContext(sources.event, { ctx, Date });
   assert.ok(sp.storage.__fvNpcStudio);
 
-  // Blocked when Dialogue is open (never sends open; emits bounded diagF8 diagnostic)
+  // Blocked when Dialogue is open (never sends open; emits bounded diagF8 diagnostic after initial clientReady)
   sp.storage.__fvDialogueOpen = true;
   handlers.buttonEvent({ isDown: true, isRepeating: false, device: 0, code: 66 });
   handlers.update();
   assert.equal(sentEvents.filter(e => e.op === 'open').length, 0);
-  assert.equal(sentEvents[0]?.op, 'diagF8');
-  assert.equal(sentEvents[0]?.dlg, true);
+  assert.ok(sentEvents.some(e => e.op === 'clientReady'));
+  assert.ok(sentEvents.some(e => e.op === 'diagF8' && e.dlg === true));
   sentEvents.length = 0;
 
   // Press F8 when clear -> sends open with crosshair NPC formId
@@ -372,10 +372,10 @@ test('npcStudioSources reads live worn equipment (including ESL 0xFE mods & nake
   };
   vm.runInNewContext(sources.event, { ctx, Date });
 
-  // Open via F8 -> sends minimal open packet (no heavy liveWorn on hotkey tick)
+  // Open via F8 -> sends clientReady once + minimal open packet (no heavy liveWorn on hotkey tick)
   handlers.buttonEvent({ isDown: true, isRepeating: false, device: 0, code: 66 });
   handlers.update();
-  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents[0])), { op: 'open' });
+  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents.find(e => e.op === 'open'))), { op: 'open' });
 
   // Receive snapshot -> injects thumbOrigin http://127.0.0.1:3000
   vm.runInNewContext(sources.owner, { ctx: { sp, value: { closed: false, token: 't-live', seq: 1, npcs: [] } } });
@@ -444,13 +444,13 @@ test('npcStudioSources opens via Input.isKeyPressed(66), resists non-F8 buttonEv
   // 1) F8 pressed via Input.isKeyPressed(66) ONLY (no buttonEvent at all!) -> opens Studio cleanly with minimal packet
   f8Pressed = true;
   handlers.update();
-  assert.equal(sentEvents.length, 1);
-  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents[0])), { op: 'open' });
+  assert.equal(sentEvents.filter(e => e.op === 'open').length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents.find(e => e.op === 'open'))), { op: 'open' });
 
   // 2) Holding F8 across subsequent ticks must NOT re-trigger even after 400ms cooldown
   nowMs += 1000;
   handlers.update();
-  assert.equal(sentEvents.length, 1);
+  assert.equal(sentEvents.filter(e => e.op === 'open').length, 1);
 
   // Release F8
   f8Pressed = false;
@@ -461,8 +461,14 @@ test('npcStudioSources opens via Input.isKeyPressed(66), resists non-F8 buttonEv
   handlers.buttonEvent({ isDown: true, isRepeating: false, device: 0, code: 66 });
   handlers.buttonEvent({ isDown: true, isRepeating: false, device: 0, code: 17 });
   handlers.update();
-  assert.equal(sentEvents.length, 2);
-  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents[1])), { op: 'open' });
+  assert.equal(sentEvents.filter(e => e.op === 'open').length, 2);
+
+  // 3b) Pressing F4 fallback via chat-bridge handleKeys -> studio.pollKey() opens Studio even without update() tick!
+  nowMs += 1000;
+  sp.Input.isKeyPressed = code => code === 62;
+  sp.storage.__fvNpcStudio.pollKey();
+  assert.equal(sentEvents.filter(e => e.op === 'open').length, 3);
+  sp.Input.isKeyPressed = code => code === 66 && f8Pressed;
 
   // 4) Once Studio is open, copyMyEquipment reads live worn via fast getExtraContainerChanges(0x14), skipping non-worn & Ammo
   vm.runInNewContext(sources.owner, { ctx: { sp, value: { closed: false, token: 't-fast', seq: 1, npcs: [] } } });

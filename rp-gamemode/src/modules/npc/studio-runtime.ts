@@ -314,30 +314,28 @@ export class NpcStudioRuntime {
       const p = packet as Record<string, unknown>;
       if (typeof p.op !== 'string') return false;
 
-      if (!this.deps.allowed(actor) || !this.deps.npc.isReady) {
-        if (p.op === 'diagF8') {
+      if (p.op === 'clientReady') {
         const budget = this.consumeRateBudget(actor);
         if (budget !== 'ok') return false;
-        this.deps.log(
-          `[rp-npc-studio] diagF8 actor=${actor.toString(16)} focus=${!!p.focus} text=${!!p.text} menu=${!!p.menu} dlg=${!!p.dlg}`,
-        );
+        this.deps.log(`[rp-npc-studio] clientReady actor=${actor.toString(16)} hasInput=${!!p.hasInput}`);
         return true;
-      }
-
-      if (p.op === 'open') {
-          this.deps.log(`[rp-npc-studio] open rejected actor=${actor.toString(16)} allowed=${this.deps.allowed(actor)} ready=${this.deps.npc.isReady}`);
-        }
-        this.close(actor);
-        return false;
       }
 
       if (p.op === 'diagF8') {
         const budget = this.consumeRateBudget(actor);
         if (budget !== 'ok') return false;
         this.deps.log(
-          `[rp-npc-studio] diagF8 actor=${actor.toString(16)} focus=${!!p.focus} text=${!!p.text} menu=${!!p.menu} dlg=${!!p.dlg}`,
+          `[rp-npc-studio] diagF8 actor=${actor.toString(16)} allowed=${this.deps.allowed(actor)} focus=${!!p.focus} text=${!!p.text} menu=${!!p.menu} dlg=${!!p.dlg}`,
         );
         return true;
+      }
+
+      if (!this.deps.allowed(actor) || !this.deps.npc.isReady) {
+        if (p.op === 'open') {
+          this.deps.log(`[rp-npc-studio] open rejected actor=${actor.toString(16)} allowed=${this.deps.allowed(actor)} ready=${this.deps.npc.isReady}`);
+        }
+        this.close(actor);
+        return false;
       }
 
       if (p.op === 'open') {

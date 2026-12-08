@@ -12,7 +12,8 @@ export function installNpcStudioClient(ctx: any, source: string) {
   const old = sp.storage[key];
   if (old && typeof old === 'object' && old.dispose) old.dispose();
 
-  const F8_SCAN_CODE = 66; // DirectInput DIK_F8
+  const F8_SCAN_CODE = 66; // DirectInput DIK_F8 (primary)
+  const F4_SCAN_CODE = 62; // DirectInput DIK_F4 (fallback if OS/overlay hooks F8)
   const blockedMenus = [
     'Loading Menu',
     'Main Menu',
@@ -40,9 +41,11 @@ export function installNpcStudioClient(ctx: any, source: string) {
   let actor = 0;
   let lastToggle = 0;
   let lastDiagAt = 0;
+  let bootReported = false;
   let disposed = false;
-  let pendingF8 = false;
+  let pendingHotkey = false;
   let heldF8 = false;
+  let heldF4 = false;
   let cursorPainted = -1;
   const cursorLease = { hidden: false, previous: true, native: false, previousGold: false };
 
@@ -270,8 +273,58 @@ export function installNpcStudioClient(ctx: any, source: string) {
     sp.browser.executeJavaScript('(' + source + ')(' + serialized + ');');
   }
 
+  function pollKey() {
+    if (disposed || ctx._expired) return;
+    let f8Down = false;
+    let f4Down = false;
+    try {
+      if (sp.Input && typeof sp.Input.isKeyPressed === 'function') {
+        f8Down = !!sp.Input.isKeyPressed(F8_SCAN_CODE);
+        f4Down = !!sp.Input.isKeyPressed(F4_SCAN_CODE);
+      }
+    } catch {}
+    const triggered = pendingHotkey || (f8Down && !heldF8) || (f4Down && !heldF4);
+    pendingHotkey = false;
+    heldF8 = f8Down;
+    heldF4 = f4Down;
+    const now = Date.now();
+    if (!triggered || now - lastToggle < 400) return;
+    if (shown) {
+      lastToggle = now;
+      close(true);
+      return;
+    }
+    const isFocused = !!sp.browser.isFocused();
+    const chatCanTransfer = isFocused && sp.storage.__fvChatOpen === true && typeof sp.storage.__fvTransferChatFocus === 'function';
+    const isText = !!sp.Ui.isTextInputEnabled();
+    const isMenuBlocked = blocked();
+    const isDlg = sp.storage.__fvDialogueOpen === true;
+    const isConn = !!sp.mpClientPlugin.isConnected();
+    if ((!isFocused || chatCanTransfer) && !isText && !isMenuBlocked && !isDlg && isConn) {
+      lastToggle = now;
+      let crosshairFormId: number | undefined = undefined;
+      try {
+        const ref = sp.Game && typeof sp.Game.getCurrentCrosshairRef === 'function' ? sp.Game.getCurrentCrosshairRef() : null;
+        if (ref && typeof ref.isDeleted === 'function' && !ref.isDeleted() && typeof ref.getFormID === 'function') {
+          const srvId = ctx.getFormIdInServerFormat(ref.getFormID());
+          if (typeof srvId === 'number' && srvId > 0) crosshairFormId = srvId;
+        }
+      } catch {}
+      ctx.sendEvent(crosshairFormId ? { op: 'open', crosshairFormId } : { op: 'open' });
+    } else {
+      diag('hotkey skipped focus=' + isFocused + ' text=' + isText + ' menu=' + isMenuBlocked + ' dlg=' + isDlg + ' conn=' + isConn);
+      if (isConn && now - lastDiagAt >= 2000) {
+        lastDiagAt = now;
+        try {
+          ctx.sendEvent({ op: 'diagF8', focus: isFocused, text: isText, menu: isMenuBlocked, dlg: isDlg });
+        } catch {}
+      }
+    }
+  }
+
   const manager = {
     receive,
+    pollKey,
     dispose() {
       disposed = true;
       close(false);
@@ -283,8 +336,14 @@ export function installNpcStudioClient(ctx: any, source: string) {
 
   handles.push(
     sp.on('buttonEvent', (e: any) => {
-      if (e && e.isDown && !e.isRepeating && (e.device === 0 || e.device === undefined) && e.code === F8_SCAN_CODE) {
-        pendingF8 = true;
+      if (
+        e &&
+        e.isDown &&
+        !e.isRepeating &&
+        (e.device === 0 || e.device === undefined) &&
+        (e.code === F8_SCAN_CODE || e.code === F4_SCAN_CODE)
+      ) {
+        pendingHotkey = true;
       }
     }),
   );
@@ -358,50 +417,19 @@ export function installNpcStudioClient(ctx: any, source: string) {
         cursorPainted = lastSeq;
       }
 
-      let f8Down = false;
-      try {
-        if (sp.Input && typeof sp.Input.isKeyPressed === 'function') {
-          f8Down = !!sp.Input.isKeyPressed(F8_SCAN_CODE);
-        }
-      } catch {}
-      const f8Triggered = pendingF8 || (f8Down && !heldF8);
-      pendingF8 = false;
-      heldF8 = f8Down;
-      const now = Date.now();
-      if (f8Triggered && now - lastToggle >= 400) {
-        if (shown) {
-          lastToggle = now;
-          close(true);
-        } else {
-          const isFocused = !!sp.browser.isFocused();
-          const chatCanTransfer = isFocused && sp.storage.__fvChatOpen === true && typeof sp.storage.__fvTransferChatFocus === 'function';
-          const isText = !!sp.Ui.isTextInputEnabled();
-          const isMenuBlocked = blocked();
-          const isDlg = sp.storage.__fvDialogueOpen === true;
-          const isConn = !!sp.mpClientPlugin.isConnected();
-          if ((!isFocused || chatCanTransfer) && !isText && !isMenuBlocked && !isDlg && isConn) {
-            lastToggle = now;
-            let crosshairFormId: number | undefined = undefined;
-            try {
-              const ref = sp.Game && typeof sp.Game.getCurrentCrosshairRef === 'function' ? sp.Game.getCurrentCrosshairRef() : null;
-              if (ref && typeof ref.isDeleted === 'function' && !ref.isDeleted() && typeof ref.getFormID === 'function') {
-                const srvId = ctx.getFormIdInServerFormat(ref.getFormID());
-                if (typeof srvId === 'number' && srvId > 0) crosshairFormId = srvId;
-              }
-            } catch {}
-            // Keep F8 open packet minimal & identical to verified G3.0 payload (no heavy liveWorn read during hotkey tick).
-            ctx.sendEvent(crosshairFormId ? { op: 'open', crosshairFormId } : { op: 'open' });
-          } else {
-            diag('F8 skipped focus=' + isFocused + ' text=' + isText + ' menu=' + isMenuBlocked + ' dlg=' + isDlg + ' conn=' + isConn);
-            if (isConn && now - lastDiagAt >= 2000) {
-              lastDiagAt = now;
-              try {
-                ctx.sendEvent({ op: 'diagF8', focus: isFocused, text: isText, menu: isMenuBlocked, dlg: isDlg });
-              } catch {}
-            }
+      if (!bootReported) {
+        try {
+          if (sp.mpClientPlugin && sp.mpClientPlugin.isConnected()) {
+            bootReported = true;
+            ctx.sendEvent({
+              op: 'clientReady',
+              hasInput: !!(sp.Input && typeof sp.Input.isKeyPressed === 'function'),
+            });
           }
-        }
+        } catch {}
       }
+
+      pollKey();
 
       try {
         const current = ctx.getMyFormIdInServerFormat();

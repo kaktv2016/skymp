@@ -121,6 +121,8 @@ export function installChatClient(ctx:ClientContext, config:ChatConfig, uiSource
     receive:deliver,
     isComposing:function(){return opened && composing && !ctx._expired;},
     handleKeys:function(f7:boolean,escape:boolean){
+      var studio=sp.storage.__fvNpcStudio;
+      if(studio && typeof studio==='object' && typeof studio.pollKey==='function'){try{studio.pollKey();}catch{}}
       var owned=opened||sheetOpened;
       if(escape && !heldEscape && owned && !composing)close();
       if(f7 && !heldF7)toggleChat();
