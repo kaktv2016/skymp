@@ -314,47 +314,6 @@ export class NpcStudioRuntime {
       const p = packet as Record<string, unknown>;
       if (typeof p.op !== 'string') return false;
 
-      if (p.op === 'clientReady') {
-        const budget = this.consumeRateBudget(actor);
-        if (budget !== 'ok') return false;
-        const ver = typeof p.ver === 'string' && /^[A-Za-z0-9._-]{1,16}$/.test(p.ver) ? p.ver : 'unknown';
-        const updates = typeof p.updates === 'number' && Number.isFinite(p.updates) ? Math.max(0, Math.floor(p.updates)) : -1;
-        this.deps.log(
-          `[rp-npc-studio] clientReady actor=${actor.toString(16)} ver=${ver} hasInput=${!!p.hasInput} hasGetNth=${!!p.hasGetNth} updates=${updates}`,
-        );
-        return true;
-      }
-
-      if (p.op === 'diagKey') {
-        const budget = this.consumeRateBudget(actor);
-        if (budget !== 'ok') return false;
-        const code = typeof p.code === 'number' && Number.isInteger(p.code) && p.code >= 0 && p.code <= 512 ? p.code : -1;
-        const dev = typeof p.dev === 'number' && Number.isInteger(p.dev) && p.dev >= -1 && p.dev <= 16 ? p.dev : -1;
-        const src = p.src === 'btn' || p.src === 'poll' ? p.src : 'other';
-        this.deps.log(
-          `[rp-npc-studio] diagKey actor=${actor.toString(16)} allowed=${this.deps.allowed(actor)} code=${code} dev=${dev} src=${src}`,
-        );
-        return true;
-      }
-
-      if (p.op === 'diagErr') {
-        const budget = this.consumeRateBudget(actor);
-        if (budget !== 'ok') return false;
-        const msg = typeof p.msg === 'string' ? p.msg.replace(/[\r\n]/g, ' ').slice(0, 180) : 'unknown';
-        this.deps.log(`[rp-npc-studio] diagErr actor=${actor.toString(16)} msg=${msg}`);
-        return true;
-      }
-
-      if (p.op === 'diagF8') {
-        const budget = this.consumeRateBudget(actor);
-        if (budget !== 'ok') return false;
-        const key = typeof p.key === 'number' && Number.isInteger(p.key) ? p.key : -1;
-        this.deps.log(
-          `[rp-npc-studio] diagF8 actor=${actor.toString(16)} allowed=${this.deps.allowed(actor)} key=${key} focus=${!!p.focus} text=${!!p.text} menu=${!!p.menu} dlg=${!!p.dlg}`,
-        );
-        return true;
-      }
-
       if (!this.deps.allowed(actor) || !this.deps.npc.isReady) {
         if (p.op === 'open') {
           this.deps.log(`[rp-npc-studio] open rejected actor=${actor.toString(16)} allowed=${this.deps.allowed(actor)} ready=${this.deps.npc.isReady}`);

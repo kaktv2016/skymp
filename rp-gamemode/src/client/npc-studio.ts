@@ -41,10 +41,6 @@ export function installNpcStudioClient(ctx: any, source: string) {
   let focused = false;
   let actor = 0;
   let lastToggle = 0;
-  let lastDiagAt = 0;
-  let lastKeyDiagAt = 0;
-  let bootReported = false;
-  let updateTicks = 0;
   let disposed = false;
   let pendingHotkey = false;
   let heldKey = -1;
@@ -279,40 +275,15 @@ export function installNpcStudioClient(ctx: any, source: string) {
     return code === F8_SCAN_CODE || code === F4_SCAN_CODE || code === F3_SCAN_CODE;
   }
 
-  function isDiagKeyCode(code: number): boolean {
-    return (
-      code >= 59 &&
-      code <= 255 &&
-      code !== 59 && // F1 (nicknames)
-      code !== 60 && // F2 (browser toggle)
-      code !== 64 && // F6 (browser focus)
-      code !== 65 && // F7 (chat)
-      !isStudioHotkeyCode(code)
-    );
-  }
-
-  function reportDiagKey(code: number, dev: number, src: string) {
-    const now = Date.now();
-    if (now - lastKeyDiagAt < 1500) return;
-    try {
-      if (!sp.mpClientPlugin || !sp.mpClientPlugin.isConnected()) return;
-      if (ctx.getMyFormIdInServerFormat() <= 0) return;
-      lastKeyDiagAt = now;
-      ctx.sendEvent({ op: 'diagKey', code, dev, src });
-    } catch {}
-  }
-
-  function pollKey(fromKeys = false) {
+  function pollKey() {
     if (disposed || ctx._expired) return;
     let kHit = -1;
-    let usedGetNth = false;
     try {
       if (
         sp.Input &&
         typeof sp.Input.getNumKeysPressed === 'function' &&
         typeof sp.Input.getNthKeyPressed === 'function'
       ) {
-        usedGetNth = true;
         const count = Math.min(Number(sp.Input.getNumKeysPressed()) || 0, 8);
         for (let i = 0; i < count; i++) {
           const k = Number(sp.Input.getNthKeyPressed(i));
@@ -320,7 +291,6 @@ export function installNpcStudioClient(ctx: any, source: string) {
             kHit = k;
             break;
           }
-          if (kHit < 0 && isDiagKeyCode(k)) kHit = k;
         }
       } else if (sp.Input && typeof sp.Input.isKeyPressed === 'function') {
         if (sp.Input.isKeyPressed(F8_SCAN_CODE)) kHit = F8_SCAN_CODE;
@@ -329,33 +299,12 @@ export function installNpcStudioClient(ctx: any, source: string) {
       }
     } catch {}
 
-    if (fromKeys && !bootReported) {
-      try {
-        if (sp.mpClientPlugin && sp.mpClientPlugin.isConnected() && ctx.getMyFormIdInServerFormat() > 0) {
-          bootReported = true;
-          ctx.sendEvent({
-            op: 'clientReady',
-            hasInput: !!(sp.Input && typeof sp.Input.isKeyPressed === 'function'),
-            hasGetNth: usedGetNth,
-            updates: updateTicks,
-            ver: 'g31i',
-          });
-        }
-      } catch {}
-    }
-
     const fromBtn = pendingHotkey;
     pendingHotkey = false;
     const edgeKey = fromBtn ? F8_SCAN_CODE : (kHit >= 0 && kHit !== heldKey ? kHit : -1);
     heldKey = kHit;
     if (edgeKey < 0) return;
 
-    if (!isStudioHotkeyCode(edgeKey)) {
-      reportDiagKey(edgeKey, -1, 'poll');
-      return;
-    }
-
-    const triggerKey = edgeKey;
     const now = Date.now();
     if (now - lastToggle < 400) return;
     if (shown) {
@@ -369,41 +318,15 @@ export function installNpcStudioClient(ctx: any, source: string) {
     let isMenuBlocked = false;
     let isDlg = false;
     let isConn = false;
-    let errMsg = '';
     try {
       isFocused = !!(sp.browser && typeof sp.browser.isFocused === 'function' && sp.browser.isFocused());
-    } catch (e) {
-      errMsg += 'focus:' + String(e) + ';';
-    }
-    try {
       chatCanTransfer = isFocused && sp.storage.__fvChatOpen === true && typeof sp.storage.__fvTransferChatFocus === 'function';
-    } catch (e) {
-      errMsg += 'chat:' + String(e) + ';';
-    }
-    try {
       isText = !!(sp.Ui && typeof sp.Ui.isTextInputEnabled === 'function' && sp.Ui.isTextInputEnabled());
-    } catch (e) {
-      errMsg += 'text:' + String(e) + ';';
-    }
-    try {
       isMenuBlocked = blocked();
-    } catch (e) {
-      errMsg += 'menu:' + String(e) + ';';
-    }
-    try {
       isDlg = sp.storage.__fvDialogueOpen === true;
-    } catch (e) {
-      errMsg += 'dlg:' + String(e) + ';';
-    }
-    try {
       isConn = !!(sp.mpClientPlugin && sp.mpClientPlugin.isConnected());
-    } catch (e) {
-      errMsg += 'conn:' + String(e) + ';';
-    }
-    if (errMsg && isConn) {
-      try {
-        ctx.sendEvent({ op: 'diagErr', msg: errMsg.slice(0, 180) });
-      } catch {}
+    } catch {
+      return;
     }
     if ((!isFocused || chatCanTransfer) && !isText && !isMenuBlocked && !isDlg && isConn) {
       lastToggle = now;
@@ -417,13 +340,7 @@ export function installNpcStudioClient(ctx: any, source: string) {
       } catch {}
       ctx.sendEvent(crosshairFormId ? { op: 'open', crosshairFormId } : { op: 'open' });
     } else {
-      diag('hotkey skipped key=' + triggerKey + ' focus=' + isFocused + ' text=' + isText + ' menu=' + isMenuBlocked + ' dlg=' + isDlg + ' conn=' + isConn);
-      if (isConn && now - lastDiagAt >= 2000) {
-        lastDiagAt = now;
-        try {
-          ctx.sendEvent({ op: 'diagF8', key: triggerKey, focus: isFocused, text: isText, menu: isMenuBlocked, dlg: isDlg });
-        } catch {}
-      }
+      diag('hotkey skipped focus=' + isFocused + ' text=' + isText + ' menu=' + isMenuBlocked + ' dlg=' + isDlg + ' conn=' + isConn);
     }
   }
 
@@ -448,10 +365,6 @@ export function installNpcStudioClient(ctx: any, source: string) {
       const isKbd = dev === 0 || dev === 3;
       if (isKbd && isStudioHotkeyCode(e.code)) {
         pendingHotkey = true;
-        return;
-      }
-      if (isKbd && typeof e.code === 'number' && isDiagKeyCode(e.code)) {
-        reportDiagKey(e.code, dev, 'btn');
       }
     }),
   );
@@ -487,7 +400,6 @@ export function installNpcStudioClient(ctx: any, source: string) {
 
   handles.push(
     sp.on('update', () => {
-      updateTicks++;
       if (ctx._expired) {
         manager.dispose();
         return;
@@ -526,18 +438,10 @@ export function installNpcStudioClient(ctx: any, source: string) {
         cursorPainted = lastSeq;
       }
 
-      let currentActor = 0;
-      try {
-        currentActor = sp.mpClientPlugin && sp.mpClientPlugin.isConnected() ? Number(ctx.getMyFormIdInServerFormat()) || 0 : 0;
-      } catch {}
-
-      if (currentActor <= 0) {
-        bootReported = false;
-      }
-
-      pollKey(false);
+      pollKey();
 
       try {
+        const currentActor = sp.mpClientPlugin && sp.mpClientPlugin.isConnected() ? Number(ctx.getMyFormIdInServerFormat()) || 0 : 0;
         if (shown && (!sp.mpClientPlugin.isConnected() || currentActor !== actor || blocked() || !sp.browser.isFocused())) {
           close(true);
         }

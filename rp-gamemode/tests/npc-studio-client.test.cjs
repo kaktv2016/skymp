@@ -143,13 +143,11 @@ test('npcStudioSources installs F8 hotkey, crosshair auto-select, cursor lease, 
   vm.runInNewContext(sources.event, { ctx, Date });
   assert.ok(sp.storage.__fvNpcStudio);
 
-  // Blocked when Dialogue is open (never sends open; emits bounded diagF8 diagnostic)
+  // Blocked when Dialogue is open (never sends open)
   sp.storage.__fvDialogueOpen = true;
   handlers.buttonEvent({ isDown: true, isRepeating: false, device: 0, code: 66 });
   handlers.update();
-  assert.equal(sentEvents.filter(e => e.op === 'open').length, 0);
-  assert.ok(sentEvents.some(e => e.op === 'diagF8' && e.dlg === true));
-  sentEvents.length = 0;
+  assert.equal(sentEvents.length, 0);
 
   // Press F8 when clear -> sends open with crosshair NPC formId
   sp.storage.__fvDialogueOpen = false;
@@ -483,11 +481,10 @@ test('npcStudioSources opens via Input.isKeyPressed(66), resists non-F8 buttonEv
   assert.deepEqual(JSON.parse(JSON.stringify(sentEvents.at(-1).liveWorn)), []);
 });
 
-test('npcStudioSources gates clientReady on valid server actorId, supports getNthKeyPressed scan, and emits bounded diagKey', () => {
+test('npcStudioSources supports getNthKeyPressed scan for F8/F4/F3 and ignores F9 Quickload', () => {
   const sources = npcStudioSources();
   const handlers = {};
   const sentEvents = [];
-  let actorId = 0; // Simulates pre-login window where isConnected()===true before "1 logged as 1"
   let pressedKeys = [];
   let nowMs = 20_000;
 
@@ -514,24 +511,11 @@ test('npcStudioSources gates clientReady on valid server actorId, supports getNt
     sp,
     _expired: false,
     sendEvent: payload => sentEvents.push(payload),
-    getMyFormIdInServerFormat: () => actorId,
+    getMyFormIdInServerFormat: () => 0xff000001,
     getFormIdInServerFormat: id => id,
   };
   const MockDate = { now: () => nowMs };
   vm.runInNewContext(sources.event, { ctx, Date: MockDate });
-
-  // While actorId === 0, clientReady must NOT fire prematurely even on pollKey(true)
-  sp.storage.__fvNpcStudio.pollKey(true);
-  assert.equal(sentEvents.filter(e => e.op === 'clientReady').length, 0);
-
-  // Once actorId becomes valid (> 0), first in-game keypress pollKey(true) emits clientReady with ver='g31i'
-  actorId = 0xff000001;
-  sp.storage.__fvNpcStudio.pollKey(true);
-  const ready = sentEvents.find(e => e.op === 'clientReady');
-  assert.ok(ready);
-  assert.equal(ready.ver, 'g31i');
-  assert.equal(ready.hasInput, true);
-  assert.equal(ready.hasGetNth, true);
 
   // Even when isKeyPressed() returns false, getNthKeyPressed() returning 66 (F8) or 61 (F3) opens Studio
   pressedKeys = [66];
@@ -543,13 +527,11 @@ test('npcStudioSources gates clientReady on valid server actorId, supports getNt
   handlers.update();
   assert.equal(sentEvents.filter(e => e.op === 'open').length, 2);
 
-  // F9 (67, Skyrim Quickload) must NOT open Studio — only emits bounded diagKey
+  // F9 (67, Skyrim Quickload) and movement keys must NOT open Studio or emit noise
   nowMs += 2000;
   pressedKeys = [67];
   handlers.update();
-  assert.equal(sentEvents.filter(e => e.op === 'open').length, 2);
-  const dk = sentEvents.find(e => e.op === 'diagKey');
-  assert.ok(dk);
-  assert.equal(dk.code, 67);
-  assert.equal(dk.src, 'poll');
+  pressedKeys = [17];
+  handlers.update();
+  assert.equal(sentEvents.length, 2);
 });
