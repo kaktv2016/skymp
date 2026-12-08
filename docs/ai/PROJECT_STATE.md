@@ -332,6 +332,27 @@ The continuation reproduced the signed client JS byte for byte from `09a7cdbe`, 
   - Independent Gate D Security & Backward-Compatibility Re-Review (`0a3b8b35`): **`PASS_WITH_NOTES`** after resolving all 2 HIGH, 3 MEDIUM, and 2 LOW initial findings; both remaining minor LOW notes (pinned `@aws-sdk/client-s3@3.750.0` in workflow template + explicit CAS key expiry assertion in `inspectAll`) also applied before commit `aaa59724`.
 - **Remaining Owner Action:** Review policy/automation docs and execute authorized renewal before `2026-12-14T12:44:55Z` (`19:44` Asia/Bangkok). [Acceptance](milestones/metadata-lifecycle-m0/ACCEPTANCE.md)
 
+### M0 Revision 2 — Owner Conditional Review Remediation (`cdb8bac6`)
+
+**AUTO_VERIFIED / OWNER_PENDING** on 2026-12-08 (Asia/Bangkok) on clean Launcher commit **`cdb8bac6f02838b55a5a7c9c283611328004ca84`** (`dev/steam-runtime-normalization`, over `aaa59724`). Addresses all 12 Owner Conditional Review items while keeping `src/main/` untouched (`66c17321` frozen `v0.2.0` baseline preserved), Phase B strictly Architecture Design only, and `.github/workflows/metadata-renewal.yml` unactivated until Scoped Owner Approval.
+
+- **Separated 4-Stage Status:**
+  - `Renewal Tooling Implemented`: **`YES`**
+  - `AUTO_VERIFIED`: **`YES`**
+  - `Automation Configured`: **`NO (PENDING_OWNER_SETUP)`** (template only at `docs/ops/metadata-renewal.workflow.yml`; no production secrets uploaded)
+  - `Automation Operational`: **`NO (PENDING_OWNER_ACTIVATION_AND_FIRST_LIVE_RUN)`**
+- **Delivered Enhancements (Items 1–12):**
+  - **6h Protected GitHub Actions Template & Thresholds:** Updated `docs/ops/metadata-renewal.workflow.yml` to `cron: '0 */6 * * *'`, renewing Runtime/Pack at `<= 96h` (strict `<= 7d` TTL for `v0.2.0`) and CAS at `<= 336h` (`90d` TTL).
+  - **Cross-Runner Concurrency & Pre-Publish Verification:** Added shared R2 distributed lease (`ops/metadata-renewal.lock.json`, `IfNoneMatch: '*'` + stale `IfMatch` CAS + active-expiry/owner-token `release()`), authoritative strong S3 `ETag` reads for live `--renew-cas`, `--skip-r2` live refusal on `--renew-pack`, and pre-publish `ALREADY_FRESH` / `REMOTE_STATE_DRIFT` checks.
+  - **Idempotent Recovery & Zero-Blob Guard:** Extracted `executeRuntimeRenewalWorkflow`, `executeCasRenewalWorkflow` (hard `POLICY_VIOLATION` guard on `cas/blobs/`, explicit `putRequests: { total: 2, manifestPuts: 1, pointerPuts: 1, blobPuts: 0 }`, `inventoryHashBefore === inventoryHashAfter`), and `reconcilePackDraftReleases` (orphaned draft cleanup + published-tag drift abort).
+  - **Revocation Bypass Defense & Key Rotation Plan:** Extended `docs/ops/metadata-revocations.json` and validators with `revokedContentFingerprints`, `revokedManifestHashes`, and `revokedSequences` (blocking bypass via releaseId/version/sequence renames), added dynamic dual-key overlap resolution in `renewPack()`, and published [SIGNING_KEY_ROTATION_PLAN.md](../../../skyrim-rp-launcher/docs/ops/SIGNING_KEY_ROTATION_PLAN.md) with zero private key exposure or movement.
+  - **5-Class Health Check (`NOT_ACTIVE` vs `FAILED`):** Expanded `npm run check:metadata` to all 5 classes (`runtimePolicy`, `serverPack`, `casManifest`, `predownloadManifest`, `launcherUpdateMetadata`), cleanly reporting unstaged `cas/latest-predownload.json` as `NOT_ACTIVE` (`exit 0`) while returning `exit 2` on expiring/expired Class 1–5 and `exit 1` on `FAILED`/`REVOKED`.
+- **Verification Receipts (`cdb8bac6`):**
+  - Gate B (`metadata-lifecycle`, `metadata-failure-injection`, `metadata-legacy-v020-compat`): **`14/14` PASS** (`0` fail, `0` skip) — proves all 3 real production ledgers (`VersionLedger`, `CasManifestLedger`, `LauncherUpdateLedger`), revocation-bypass refusal, cross-runner lease contention/takeover, partial publish/network/drift recovery, dry-run zero mutation, 2-PUT / 0-blob CAS renewal, and frozen `v0.2.0` `CasClient` syncing renewed 90d `seq=2` CAS with **`0` blob HTTP GETs & `0` bytes downloaded**.
+  - Live Read-Only 5-Class `npm run check:metadata`: **`exit 0`** (`runtimePolicy=OK` expires `2026-12-14T12:44:55Z`, `serverPack=OK` `pack-v1.0.11` expires `2026-12-14T12:47:02Z`, `casManifest=OK` `frostveil-modpack-1.0.22` seq `1` expires `2027-01-06T09:00:57Z`, `predownloadManifest=NOT_ACTIVE`, `launcherUpdateMetadata=OK` `v0.1.35` `manifestHash=e9dfc866...` expires `2027-10-16T00:00:00Z`).
+  - Full Launcher Gate C (`typecheck`, `build`, `npm test` including `real-nsis-update.test.ts`): **`663/663` PASS** (`1/1` real NSIS + `662/662` unit/integration, `0` fail, `0` skip); `release-preflight.mjs` PASS (`publicReleaseReady: false`); `git diff --stat -- src/main` empty.
+  - Gate D Independent Security & Reliability Re-Review (`3f04784e`): **`PASS`** (`0` HIGH, `0` MEDIUM, `0` LOW — `12/12` Owner Conditional Review items PASS). [Acceptance Rev 2](milestones/metadata-lifecycle-m0/ACCEPTANCE.md)
+
 ## M1-A — Multiplayer Preparation & Diagnostics revision 1
 
 **AUTO_VERIFIED / LOCAL_DEPLOY_VERIFIED / OWNER_PENDING** on 2026-12-08 (Asia/Bangkok) on SkyMP branch `dev/npc-activation-g241d` (approved specification pin `35d85ecdc47b13ac5b769eac28066cd156135614`, routed in `babd8711` per Owner Option A). Scope stayed strictly within `skymp/rp-gamemode`, `skymp/docs/rp-development`, and `skymp/docs/ai` (**NO NEW SKYMP SERVER**; Launcher baseline and world/character/economy/NPC data untouched).

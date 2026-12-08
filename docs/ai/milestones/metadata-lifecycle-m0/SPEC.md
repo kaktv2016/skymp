@@ -1,67 +1,65 @@
 # M0 — Metadata Lifecycle & Automation
 
 Milestone: metadata-lifecycle-m0
-Revision: 1
+Revision: 2
 
 ## Goals
 
-Eliminate recurring manual metadata expiry outages for Frostveil Launcher while preserving strict Ed25519 signing, integrity verification, anti-rollback, revocation, fail-closed enforcement, and 100% backward compatibility with installed supported Launcher `v0.2.0` (`66c17321`).
+Eliminate recurring manual metadata expiry outages for Frostveil Launcher while preserving strict Ed25519 signing, integrity verification, anti-rollback ledgers, revocation-bypass resistance, cross-runner concurrency protection, idempotent recovery, fail-closed enforcement, and 100% backward compatibility with installed supported Launcher `v0.2.0` (`66c17321`).
 
 ## Requirements
 
-1. **Complete Metadata Validator & Publisher Audit:**
-   - Audit every signed metadata artifact, validator, ledger, signing key role, and TTL constraint across `skyrim-rp-launcher`:
-     - Runtime Policy (`assets/runtime-1170.json` & R2 `runtime/steam-1170.json`, hard 7-day cap at `src/main/runtime/policy.ts:29`).
-     - Server Pack / ServerProfile (`pack-v1.0.x` on `kaktv2016/frostveil-distribution`, hard 7-day cap at `src/main/modpack/schema.ts:56`, `VersionLedger` same-version mutation lock at `src/main/distribution/policy.ts:38`).
-     - Live Per-File CAS Manifest (`cas/latest.json` & `cas/manifests/*.manifest.json`, no hard upper TTL cap in `src/main/cas/manifest.ts:198`, monotonic `sequence` ledger).
-     - Pre-download Manifest (`cas/latest-predownload.json`, same CAS validator).
-     - Launcher Update Metadata (`frostveil-launcher-update.json`, no hard upper TTL cap in `src/main/update-integrity.ts:131`).
-     - Production Ed25519 publisher keys (`frostveil-modpack-publisher-20261016` and `frostveil-launcher-update-20261016`, both expiring `2027-10-16T00:00:00.000Z`).
-2. **Urgent Near-Term Expiry Protection (Before 2026-12-14T12:44:55Z):**
-   - Check live metadata health via `npm run check:metadata` at intake.
-   - If `runtime-1170.json` or `pack-v1.0.11` approaches expiration before the new lifecycle rollout is complete, prepare and verify an owner-authorized compatible 7-day renewal runbook/command without breaking installed `v0.2.0`.
-3. **Backward-Compatible Validity Extension & Freshness/Revocation Design:**
-   - Evaluate target lifetimes (`Runtime Policy: 365d`, `Server Pack: 90d`, `CAS Manifest: 90d`, `Pre-download: 30d`, `Launcher Update: 90d`) against installed `v0.2.0` hard 7-day caps.
-   - Never publish >7-day runtime or server-profile payloads to endpoints read by installed `v0.2.0` clients.
-   - Design a two-phase compatible architecture:
-     - Phase A (Immediate, zero client breakage): Keep `v0.2.0`-compatible endpoints within accepted validator bounds via automated renewal + CAS 90d / Pre-download 30d / Launcher Update 90d targets where already compatible.
-     - Phase B (Future Launcher `v0.2.x` opt-in): Document and implement fixture-tested validator separation of long-lived content manifests from short-lived freshness/revocation metadata (e.g., signed revocation/freshness list or versioned v2 runtime policy endpoint) without weakening fail-closed verification.
-4. **Automated Least-Privilege Renewal Tooling & Safeguards:**
-   - Extend `scripts/renew-metadata.mjs` (and add CI/scheduled workflow template + lock/guard module) so automated renewal:
-     - Inspects expiry across local runtime, R2 runtime, GitHub distribution pack, and R2 CAS manifest.
-     - Renews ONLY currently authorized, non-revoked, non-compromised releases (explicit revocation/denylist check before signing).
-     - Preserves all content/file hashes identically when content has not changed and performs **zero re-upload of unchanged CAS blobs**.
-     - Preserves monotonic `sequence` and semver bump rules (`VersionLedger` / `CasManifestLedger`) with zero same-version metadata mutation conflicts.
-     - Prevents concurrent renewal races via explicit lock/lease semantics.
-     - Verifies every published artifact via live readback and cryptographic validation (`authenticateRuntimeCohort`, `authenticateRelease`, `verifyCasManifestEnvelope`).
-     - Reports structured renewal status/failures clearly with non-zero exit codes on any verification failure.
-     - Keeps all private keys strictly outside Launcher binaries, Git repositories, and logs (supports protected CI secrets or explicit offline signing key path).
-     - Preserves recoverability and offline fallback behavior.
+1. **6-Hour Automation Cadence & Renewal Thresholds (Protected GitHub Actions Primary Model):**
+   - Check all 5 metadata classes every **6 hours** (`0 */6 * * *`) via Protected GitHub Actions workflow template (`docs/ops/metadata-renewal.workflow.yml`).
+   - Renew Runtime Policy and Server Pack when remaining validity is **`<= 96 hours`**.
+   - Renew Live Per-File CAS Manifest when remaining validity is **`<= 336 hours`** (14 days).
+   - Keep the workflow strictly as a template (`Automation Configured = NO`, `Automation Operational = NO`) — NEVER upload production private keys or copy into `.github/workflows/metadata-renewal.yml` without explicit Scoped Owner Approval.
+2. **Strict Hard 7-Day TTL for Legacy Launcher `v0.2.0`:**
+   - Strictly enforce `1..7` integer days for Runtime Policy (`runtime/steam-1170.json`) and Server Pack (`pack-v1.0.x`) so installed `v0.2.0` (`src/main/runtime/policy.ts:29`, `src/main/modpack/schema.ts:56`) never rejects renewed payloads.
+   - Keep `src/main/` completely untouched; keep Phase B (long-lived content + short-lived freshness/revocation separation) strictly as Architecture Design & offline contract (`scripts/lib/freshness-envelope.mjs`) — NO Launcher maintenance release (`v0.2.x`).
+3. **Cross-Runner Concurrency Protection & Pre-Publish Remote State Verification:**
+   - Protect against simultaneous Local CLI and GitHub Actions publication via a shared R2 distributed lease (`ops/metadata-renewal.lock.json`, `IfNoneMatch: '*'` on initial acquire, `IfMatch: existingETag` on stale takeover, active-expiry + owner-token guard on release) in addition to the local exclusive lockfile.
+   - Re-read live remote state inside the lease before publishing: skip idempotently (`ALREADY_FRESH`, 0 PUTs) if already renewed above threshold (unless `--force`), and abort fail-closed (`REMOTE_STATE_DRIFT`) if live state drifted mid-flight.
+4. **Idempotent Recovery:**
+   - Runtime: R2 publish + HTTPS readback verification before atomic local write; automatic local convergence if R2 was already renewed.
+   - Pack: Draft GitHub release -> upload assets -> sign/verify -> drift check -> publish (`draft: false`) -> readback verify; clean up orphaned drafts for `nextTag` on retry while failing closed if `nextTag` is already published.
+   - CAS: Upload immutable manifest (`PUT #1`) -> HTTPS readback verify -> conditional pointer promotion (`PUT #2`, authoritative strong S3 `ETag` `IfMatch`) -> pointer readback verify. Partial publish or network failure leaves the live pointer untouched and retry recovers cleanly.
+5. **Revocation Bypass Prevention:**
+   - Enforce `docs/ops/metadata-revocations.json` across `revokedKeyIds`, `revokedReleaseIds`, `revokedPackVersions`, `revokedSequences`, **`revokedContentFingerprints`** (canonical inventory SHA-256), and **`revokedManifestHashes`** so renaming `releaseId`, bumping `sequence`, or bumping `version` cannot bypass a revoked artifact.
+6. **Signing Key Rotation Plan:**
+   - Publish `docs/ops/SIGNING_KEY_ROTATION_PLAN.md` covering separation of duties, planned dual-key overlap rotation (>= 90 days before `2027-10-16`), and emergency compromise kill-switch/replacement without exposing or moving any production private key.
+7. **5-Class Metadata Health Check (`NOT_ACTIVE` vs `FAILED`):**
+   - Inspect all 5 metadata classes (`runtimePolicy`, `serverPack`, `casManifest`, `predownloadManifest`, `launcherUpdateMetadata`).
+   - Classify intentionally inactive optional classes (e.g., unstaged `cas/latest-predownload.json` HTTP 404 or unpublished Launcher release) as **`NOT_ACTIVE`** (`exit 0`), cleanly separated from **`EXPIRING_SOON`/`EXPIRED`** (`exit 2`) and **`FAILED`/`REVOKED`** (`exit 1`).
+8. **Dry-Run Zero-Mutation Guarantee, 3 Production Ledgers, Legacy `v0.2.0` Zero-Redownload, & Zero Blob Re-Upload Proof:**
+   - Prove `--dry-run` performs zero disk/R2/GitHub mutations.
+   - Verify all 3 real production ledgers (`VersionLedger`, `CasManifestLedger`, `LauncherUpdateLedger`).
+   - Prove frozen `v0.2.0` `CasClient` syncs renewed 90-day `seq=2` CAS manifests with `0` blob HTTP GETs and `0` modpack bytes re-downloaded.
+   - Enforce a hard guard against any `cas/blobs/` PUT (`POLICY_VIOLATION`) and emit explicit `putRequests` counts (`total: 2`, `manifestPuts: 1`, `pointerPuts: 1`, `blobPuts: 0`) and `inventoryHashBefore === inventoryHashAfter`.
+   - Separate 4 statuses clearly: `Renewal Tooling Implemented`, `AUTO_VERIFIED`, `Automation Configured`, and `Automation Operational`.
 
 ## Scope
 
-- Read-only audit of all Launcher metadata validators, publishers, ledgers, and renewal scripts (`skyrim-rp-launcher/`).
-- Automated renewal CLI hardening, lock/revocation/readback checks, CAS manifest expiry renewal without blob re-upload, dry-run & synthetic-key automated tests, and scheduled CI workflow/ops runbook templates.
-- Backward-compatibility design and fixture tests for separating long-lived content manifests from short-lived freshness/revocation envelopes.
+- Hardening `skyrim-rp-launcher/scripts/lib/metadata-lifecycle.mjs`, `scripts/renew-metadata.mjs`, `docs/ops/metadata-revocations.json`, `docs/ops/METADATA_LIFECYCLE_POLICY.md`, `docs/ops/METADATA_RENEWAL_AUTOMATION.md`, `docs/ops/SIGNING_KEY_ROTATION_PLAN.md`, and `docs/ops/metadata-renewal.workflow.yml`.
+- Automated unit, failure-injection, 3-ledger, revocation-bypass, and Legacy `v0.2.0` zero-redownload compatibility tests (`tests/metadata-lifecycle.test.mjs`, `tests/metadata-failure-injection.test.mjs`, `tests/metadata-legacy-v020-compat.test.mjs`).
+- Governance records in `skymp/docs/ai/`.
 
 ## Exclusions
 
-- No Launcher UI redesign or new player-facing features (Launcher `v0.2.0` remains feature-frozen).
-- No CAS re-migration or re-uploading of existing R2 blobs (`7,391` files / `6,636` blobs preserved).
-- No weakening or bypassing of Ed25519 signature, expiry, anti-rollback, or revocation checks.
-- No publishing >7-day runtime or server-profile payloads that installed `v0.2.0` (`66c17321`) rejects.
-- No SkyMP game server changes, no new SkyMP server, no public Launcher release, and no unauthorized access to production signing keys.
+- No changes to `skyrim-rp-launcher/src/main/` (Launcher `v0.2.0` remains feature-frozen; Phase B stays Architecture Design only).
+- No uploading production signing keys or activating `.github/workflows/metadata-renewal.yml` without explicit Scoped Owner Approval.
+- No unauthorized live R2/GitHub mutations or CAS blob re-uploads.
+- No expansion into `M1-B`, `M1-C`, `M2`, or Public Release (`PUBLIC_RELEASE_READY: false`).
 
 ## Constraints
 
 - Preserve accepted Launcher `v0.2.0` live CAS baseline (`66c17321` + `6e52485`) and R2 bucket state.
-- All automated tests MUST run offline using disposable test Ed25519 keys and inert local/loopback fixtures; never touch production R2 or GitHub releases during automated test runs.
-- Live R2/GitHub renewals require explicit owner authorization and owner-controlled signing key access.
-- Keep private keys out of source control, ASAR packages, and logs.
+- All automated tests run offline with disposable Ed25519 keys and inert local/loopback fixtures.
+- Preserve existing `M1-A` (`multiplayer-prep-m1a`) implementation & local test server deployment without regression.
 
 ## Dependencies
 
-- Launcher commit: 6e52485ce54ca531e87935612188173290617acd
+- Launcher commit: aaa597244115a7968e6b534363caa8380631727d
 - Required tools: git, node, npm, powershell
 
-Requires clean sibling `skyrim-rp-launcher` checkout at `6e52485` and existing `npm test` / `release-preflight.mjs` tooling. Live R2/GitHub renewal steps additionally require owner-controlled Ed25519 key and R2/GitHub credentials outside Git.
+Requires clean sibling `skyrim-rp-launcher` checkout over `aaa59724` and existing `npm test` / `release-preflight.mjs` tooling.

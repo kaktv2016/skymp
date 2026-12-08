@@ -3,9 +3,9 @@
 ```json
 {
   "schema": 1,
-  "milestone": "multiplayer-prep-m1a",
-  "revision": 1,
-  "approvedCommit": "35d85ecdc47b13ac5b769eac28066cd156135614",
+  "milestone": "metadata-lifecycle-m0",
+  "revision": 2,
+  "approvedCommit": "3a634c0cef0bd7a8a4f444f3db7665b6c46ee115",
   "status": "OWNER_PENDING"
 }
 ```
