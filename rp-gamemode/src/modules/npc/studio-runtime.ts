@@ -336,6 +336,14 @@ export class NpcStudioRuntime {
         return true;
       }
 
+      if (p.op === 'diagErr') {
+        const budget = this.consumeRateBudget(actor);
+        if (budget !== 'ok') return false;
+        const msg = typeof p.msg === 'string' ? p.msg.replace(/[\r\n]/g, ' ').slice(0, 180) : 'unknown';
+        this.deps.log(`[rp-npc-studio] diagErr actor=${actor.toString(16)} msg=${msg}`);
+        return true;
+      }
+
       if (p.op === 'diagF8') {
         const budget = this.consumeRateBudget(actor);
         if (budget !== 'ok') return false;

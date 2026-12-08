@@ -127,7 +127,7 @@ export function installChatClient(ctx:ClientContext, config:ChatConfig, uiSource
         try{studio.pollKey();}catch(err){log('studio.pollKey error: '+String(err));}
       } else if(connected && !opened && !sheetOpened && sp.Input && typeof sp.Input.isKeyPressed==='function') {
         var studioDown=false;
-        try{studioDown=!!sp.Input.isKeyPressed(66)||!!sp.Input.isKeyPressed(62);}catch{}
+        try{studioDown=!!sp.Input.isKeyPressed(66)||!!sp.Input.isKeyPressed(62)||!!sp.Input.isKeyPressed(67);}catch{}
         var nowMs=Date.now();
         if(studioDown && !heldStudioFallback && nowMs-lastStudioFallbackAt>=600 && !blocked() && !sp.browser.isFocused() && sp.storage.__fvDialogueOpen!==true && sp.storage.__fvNpcStudioOpen!==true) {
           lastStudioFallbackAt=nowMs;

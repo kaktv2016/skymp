@@ -143,12 +143,11 @@ test('npcStudioSources installs F8 hotkey, crosshair auto-select, cursor lease, 
   vm.runInNewContext(sources.event, { ctx, Date });
   assert.ok(sp.storage.__fvNpcStudio);
 
-  // Blocked when Dialogue is open (never sends open; emits bounded diagF8 diagnostic after initial clientReady)
+  // Blocked when Dialogue is open (never sends open; emits bounded diagF8 diagnostic)
   sp.storage.__fvDialogueOpen = true;
   handlers.buttonEvent({ isDown: true, isRepeating: false, device: 0, code: 66 });
   handlers.update();
   assert.equal(sentEvents.filter(e => e.op === 'open').length, 0);
-  assert.ok(sentEvents.some(e => e.op === 'clientReady'));
   assert.ok(sentEvents.some(e => e.op === 'diagF8' && e.dlg === true));
   sentEvents.length = 0;
 
@@ -525,30 +524,38 @@ test('npcStudioSources gates clientReady on valid server actorId, supports getNt
   handlers.update();
   assert.equal(sentEvents.filter(e => e.op === 'clientReady').length, 0);
 
-  // Once actorId becomes valid (> 0), clientReady fires with ver='g31f', hasInput, hasGetNth
+  // Once actorId becomes valid (> 0), clientReady waits 1500ms settle window so server login finishes first
   actorId = 0xff000001;
+  handlers.update();
+  assert.equal(sentEvents.filter(e => e.op === 'clientReady').length, 0);
+  nowMs += 1600;
   handlers.update();
   const ready = sentEvents.find(e => e.op === 'clientReady');
   assert.ok(ready);
-  assert.equal(ready.ver, 'g31f');
+  assert.equal(ready.ver, 'g31g');
   assert.equal(ready.hasInput, true);
   assert.equal(ready.hasGetNth, true);
 
-  // Even when isKeyPressed() returns false, getNthKeyPressed() returning 66 (F8) opens Studio
+  // Even when isKeyPressed() returns false, getNthKeyPressed() returning 66 (F8) or 67 (F9) opens Studio
   pressedKeys = [66];
   handlers.update();
   assert.equal(sentEvents.filter(e => e.op === 'open').length, 1);
 
-  // Non-studio F-key (F9=67) emits bounded diagKey; movement key (W=17) does NOT
+  nowMs += 600;
+  pressedKeys = [67]; // F9 verified live hotkey
+  handlers.update();
+  assert.equal(sentEvents.filter(e => e.op === 'open').length, 2);
+
+  // Non-studio F-key (F10=68) emits bounded diagKey; movement key (W=17) does NOT
   pressedKeys = [17];
   handlers.update();
   assert.equal(sentEvents.filter(e => e.op === 'diagKey').length, 0);
 
   nowMs += 2000;
-  pressedKeys = [67];
+  pressedKeys = [68];
   handlers.update();
   const dk = sentEvents.find(e => e.op === 'diagKey');
   assert.ok(dk);
-  assert.equal(dk.code, 67);
+  assert.equal(dk.code, 68);
   assert.equal(dk.src, 'poll');
 });

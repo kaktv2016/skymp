@@ -169,7 +169,7 @@ export function npcStudioBrowser(payload: any) {
       onMove: null as any,
     };
     st.onKey = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape' || ev.key === 'F8' || ev.key === 'F4') {
+      if (ev.key === 'Escape' || ev.key === 'F8' || ev.key === 'F4' || ev.key === 'F9') {
         if (typeof ev.preventDefault === 'function') ev.preventDefault();
         if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
         send({ op: 'close' });
