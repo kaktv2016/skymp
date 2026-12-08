@@ -3,9 +3,9 @@
 ```json
 {
   "schema": 1,
-  "milestone": "npc-live-studio-g3",
+  "milestone": "metadata-lifecycle-m0",
   "revision": 1,
-  "approvedCommit": "28a9bfd4c987644719be8a91ec8d7fe1b731b0d4",
-  "status": "ACCEPTED"
+  "approvedCommit": "35d85ecdc47b13ac5b769eac28066cd156135614",
+  "status": "APPROVED"
 }
 ```
