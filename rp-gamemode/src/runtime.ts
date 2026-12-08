@@ -12,6 +12,7 @@ import {courierProgressionConfig} from './config/courier-progression';
 import {actorId} from './engine/ids';
 import { CommandRegistry } from './core/command-registry';
 import { ModuleRegistry } from './core/module-registry';
+import { RuntimeDiagnostics, type DiagnosticsSnapshot } from './core/runtime-diagnostics';
 import { SkyMpAdapter } from './engine/adapter';
 import { IdentityService } from './modules/identity/identity-service';
 import { identityModule, Logger, Scheduler } from './modules/identity/identity-module';
@@ -38,10 +39,14 @@ import {EditorAuthority} from './modules/dialogue/editor-authority';
 import {EditorHttpServer,loadEditorAssets} from './modules/dialogue/editor-http';
 import {NpcManagementService} from './modules/npc/management-service';
 
-export interface RuntimeOptions { scheduler?: Scheduler; logger?: Logger; chat?: false | (Partial<ChatConfig> & { now?: () => number }); profile?:Partial<ProfileLimits>&{now?:()=>number}; dice?: Partial<DiceSettings> & { rng?: DiceRng }; courier?: CourierOptions; economy?:EconomyOptions;admin?:AdminOptions; npc?:{storageRoot:string;presetStorageRoot?:string;blueprintStorageRoot?:string;studioThumbs?:{thumbsDir:string;serverDir?:string;scriptsDir?:string;disableWorkers?:boolean};templateOptions?:NpcOptions;developmentIdentity?:{spec:DevelopmentIdentitySpec;verifyProfile:()=>boolean}}; blueprintEditor?:{storageRoot:string;assetsRoot:string;port?:number}; npcManagement?:{assetsRoot:string;port?:number;verifyIntegrity:()=>void;closeAssetLibrary?:()=>void;assetLibrary?:(op:string,input:unknown,principal:{actor:ReturnType<typeof actorId>;principal:string;identity:string},assertLive:()=>void)=>unknown}; }
+export interface RuntimeOptions { scheduler?: Scheduler; logger?: Logger; diagnostics?: false | { sampleIntervalMs?: number; logIntervalMs?: number; now?: () => number }; chat?: false | (Partial<ChatConfig> & { now?: () => number }); profile?:Partial<ProfileLimits>&{now?:()=>number}; dice?: Partial<DiceSettings> & { rng?: DiceRng }; courier?: CourierOptions; economy?:EconomyOptions;admin?:AdminOptions; npc?:{storageRoot:string;presetStorageRoot?:string;blueprintStorageRoot?:string;studioThumbs?:{thumbsDir:string;serverDir?:string;scriptsDir?:string;disableWorkers?:boolean};templateOptions?:NpcOptions;developmentIdentity?:{spec:DevelopmentIdentitySpec;verifyProfile:()=>boolean}}; blueprintEditor?:{storageRoot:string;assetsRoot:string;port?:number}; npcManagement?:{assetsRoot:string;port?:number;verifyIntegrity:()=>void;closeAssetLibrary?:()=>void;assetLibrary?:(op:string,input:unknown,principal:{actor:ReturnType<typeof actorId>;principal:string;identity:string},assertLive:()=>void)=>unknown}; }
 export function createRuntime(rawMp: unknown, options: RuntimeOptions = {}) {
   let npcIdentityReady:(actor:number)=>boolean=()=>false;
   let invalidateNpcIdentity:()=>void=()=>{};
+  let activeDialogueCount:()=>number=()=>0;
+  let activeStudioCount:()=>number=()=>0;
+  let registeredNpcCount:()=>number=()=>0;
+  let diagnostics:RuntimeDiagnostics|undefined;
   if(options.blueprintEditor&&(!options.npc||options.chat===false))throw Error('Blueprint editor requires NPC and chat modules');
   if(options.npcManagement&&(!options.npc?.developmentIdentity||!options.npc.templateOptions?.development?.qualifiedIdentity||options.chat===false||options.blueprintEditor))throw Error('NPC management requires a separate verified isolated development listener');
   const adapter = new SkyMpAdapter(rawMp);
@@ -49,7 +54,11 @@ export function createRuntime(rawMp: unknown, options: RuntimeOptions = {}) {
   const commands = new CommandRegistry();
   const events = new EventRouter(rawMp);
   const modules = new ModuleRegistry();
-  const logger: Logger = options.logger ?? { info: message => console.log(message), error: message => console.error(message) };
+  const baseLogger: Logger = options.logger ?? { info: message => console.log(message), error: message => console.error(message) };
+  const logger: Logger = {
+    info: message => baseLogger.info(message),
+    error: message => { diagnostics?.recordError(); baseLogger.error(message); },
+  };
   const scheduler: Scheduler = options.scheduler ?? {
     every(milliseconds, callback) {
       const timer = setInterval(callback, milliseconds);
@@ -161,7 +170,9 @@ export function createRuntime(rawMp: unknown, options: RuntimeOptions = {}) {
         const blueprints=blueprintRoot?new BlueprintStore(blueprintRoot,routes,permits,graph):undefined;
         if(blueprints)scope.defer(()=>blueprints.close());
         const dialogue=new DialogueRuntime(adapter,graph,id=>npc.lookup(id),(a,args)=>economy?economy.execute(a,args):courier.execute(a,args),(a,value)=>native.set(a,'frostveilDialogue',value),Date.now,id=>{const assigned=blueprints?.forNpc(id);if(assigned)return assigned;const reg=npc.listRegistered().find(n=>n.id===id);return reg&&reg.isLegacy?graph:undefined;});
-        scope.defer(()=>dialogue.clear());
+        activeDialogueCount=()=>dialogue.activeSessionCount();
+        registeredNpcCount=()=>npc.listRegistered().length;
+        scope.defer(()=>{activeDialogueCount=()=>0;registeredNpcCount=()=>0;dialogue.clear();});
         if(typeof native.on==='function'){let active=true;const connection=(user:unknown)=>{if(active)dialogue.connectionEvent(user);};native.on('connect',connection);native.on('disconnect',connection);scope.defer(()=>{active=false;});}
         scope.defer(events.register('_frostveilDialogue',(sender,packet,...extra)=>{if(extra.length)return;try{dialogue.receive(actorId(sender),packet);}catch{logger.error('[rp-dialogue] rejected invalid sender');}}));
         native.makeEventSource('_frostveilDialogue',sources.event);
@@ -212,7 +223,8 @@ export function createRuntime(rawMp: unknown, options: RuntimeOptions = {}) {
           for(const customDef of npc.listCustomAppearanceDefinitions())scheduleNpcPortrait(customDef);
         }
         openStudio=actor=>studio.openForActor(actor);
-        scope.defer(()=>{openStudio=undefined;studioRef=undefined;studio.clear();});
+        activeStudioCount=()=>studio.activeSessionCount();
+        scope.defer(()=>{openStudio=undefined;studioRef=undefined;activeStudioCount=()=>0;studio.clear();});
         const studioSrc=npcStudioSources();
         native.makeProperty(STUDIO_PROPERTY,{isVisibleByOwner:true,isVisibleByNeighbors:false,updateOwner:studioSrc.owner,updateNeighbor:''});
         scope.defer(events.register(STUDIO_EVENT,(sender,packet,...extra)=>{if(extra.length)return;try{studio.receive(actorId(sender),packet);}catch{logger.error('[rp-npc-studio] rejected invalid sender');}}));
@@ -266,9 +278,32 @@ export function createRuntime(rawMp: unknown, options: RuntimeOptions = {}) {
       const native=rawMp as {on?:(event:string,callback:(user:unknown)=>void)=>unknown};
       if(options.admin&&typeof native.on==='function'){let active=true;const observe=(user:unknown)=>{if(active)admin.connectionEvent(user);};native.on('connect',observe);native.on('disconnect',observe);scope.defer(()=>{active=false;});} // Native emitter has no off API; callbacks are inert after shutdown.
     }});
+    if(options.diagnostics!==false){
+      const diagCfg=options.diagnostics??{};
+      const diag=new RuntimeDiagnostics({
+        sampleIntervalMs:diagCfg.sampleIntervalMs??1000,
+        logIntervalMs:diagCfg.logIntervalMs??60_000,
+        now:diagCfg.now,
+        log:logger.info,
+        collect:()=>({
+          onlinePlayers:adapter.onlineActors().length,
+          dialogueSessions:activeDialogueCount(),
+          studioSessions:activeStudioCount(),
+          registeredNpcs:registeredNpcCount(),
+        }),
+      });
+      diagnostics=diag;
+      modules.register({id:'rp-diagnostics',dependencies:['rp-chat'],initialize(scope){
+        scope.defer(()=>diag.clear());
+        scope.defer(scheduler.every(diag.intervalMs,()=>{
+          try{diag.sample();}catch{diag.recordError();}
+        }));
+      }});
+    }
   }
   return {
     adapter, identity, commands, modules, events, chat, economy, admin,
+    diagnostics:():DiagnosticsSnapshot|null=>diagnostics?diagnostics.snapshot():null,
     npcIdentityReady:(actor:number)=>npcIdentityReady(actor),invalidateNpcIdentity:()=>invalidateNpcIdentity(),
     start: () => modules.boot(),
     stop: () => modules.shutdown(),

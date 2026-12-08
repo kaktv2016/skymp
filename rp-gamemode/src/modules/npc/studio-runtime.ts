@@ -98,6 +98,10 @@ export class NpcStudioRuntime {
     return this.sessions.has(actor);
   }
 
+  activeSessionCount(): number {
+    return this.sessions.size;
+  }
+
   openForActor(actor: ActorId, crosshairFormId?: number, liveWornRaw?: unknown): boolean {
     try {
       if (!this.deps.allowed(actor) || !this.deps.npc.isReady) return false;

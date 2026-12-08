@@ -29,6 +29,7 @@ export class DialogueRuntime{
  private identity(actor:ActorId){const s=this.adapter.sessionForActor(actor);return JSON.stringify([s.userId,s.profileId,s.guid]);}
  private valid(actor:ActorId,npc:Npc){const p=this.adapter.fullLocation(actor);return npc.enabled&&!npc.deleted&&p.cell.toLowerCase()===npc.location.cell.toLowerCase()&&Math.hypot(...p.pos.map((v,i)=>v-npc.location.pos[i]!))<=256;}
  close(actor:ActorId){if(this.sessions.delete(actor))this.publish(actor,{closed:true});}
+ activeSessionCount(){return this.sessions.size;}
  connectionEvent(user:unknown){if(typeof user!=='number'||!Number.isInteger(user))return;for(const [actor,c] of this.sessions)if(JSON.parse(c.identity)[0]===user){try{this.close(actor);}catch{this.sessions.delete(actor);}this.opened.delete(actor);}}
  clear(){for(const actor of this.sessions.keys())try{this.close(actor);}catch{this.sessions.delete(actor);}this.opened.clear();}
  prune(){for(const [actor,c] of this.sessions)try{const npc=this.lookup(c.npc);if(c.expires<=this.now()||this.identity(actor)!==c.identity||!npc||!this.valid(actor,npc))this.close(actor);}catch{this.sessions.delete(actor);}for(const [a,t] of this.opened)if(this.now()-t>5000)this.opened.delete(a);}
