@@ -318,8 +318,9 @@ export class NpcStudioRuntime {
         const budget = this.consumeRateBudget(actor);
         if (budget !== 'ok') return false;
         const ver = typeof p.ver === 'string' && /^[A-Za-z0-9._-]{1,16}$/.test(p.ver) ? p.ver : 'unknown';
+        const updates = typeof p.updates === 'number' && Number.isFinite(p.updates) ? Math.max(0, Math.floor(p.updates)) : -1;
         this.deps.log(
-          `[rp-npc-studio] clientReady actor=${actor.toString(16)} ver=${ver} hasInput=${!!p.hasInput} hasGetNth=${!!p.hasGetNth}`,
+          `[rp-npc-studio] clientReady actor=${actor.toString(16)} ver=${ver} hasInput=${!!p.hasInput} hasGetNth=${!!p.hasGetNth} updates=${updates}`,
         );
         return true;
       }

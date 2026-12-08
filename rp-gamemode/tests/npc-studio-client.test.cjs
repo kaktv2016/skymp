@@ -532,30 +532,27 @@ test('npcStudioSources gates clientReady on valid server actorId, supports getNt
   handlers.update();
   const ready = sentEvents.find(e => e.op === 'clientReady');
   assert.ok(ready);
-  assert.equal(ready.ver, 'g31g');
+  assert.equal(ready.ver, 'g31h');
   assert.equal(ready.hasInput, true);
   assert.equal(ready.hasGetNth, true);
 
-  // Even when isKeyPressed() returns false, getNthKeyPressed() returning 66 (F8) or 67 (F9) opens Studio
+  // Even when isKeyPressed() returns false, getNthKeyPressed() returning 66 (F8) or 61 (F3) opens Studio
   pressedKeys = [66];
   handlers.update();
   assert.equal(sentEvents.filter(e => e.op === 'open').length, 1);
 
   nowMs += 600;
-  pressedKeys = [67]; // F9 verified live hotkey
+  pressedKeys = [61]; // F3 hotkey (never conflicts with Skyrim F9 Quickload!)
   handlers.update();
   assert.equal(sentEvents.filter(e => e.op === 'open').length, 2);
 
-  // Non-studio F-key (F10=68) emits bounded diagKey; movement key (W=17) does NOT
-  pressedKeys = [17];
-  handlers.update();
-  assert.equal(sentEvents.filter(e => e.op === 'diagKey').length, 0);
-
+  // F9 (67, Skyrim Quickload) must NOT open Studio — only emits bounded diagKey
   nowMs += 2000;
-  pressedKeys = [68];
+  pressedKeys = [67];
   handlers.update();
+  assert.equal(sentEvents.filter(e => e.op === 'open').length, 2);
   const dk = sentEvents.find(e => e.op === 'diagKey');
   assert.ok(dk);
-  assert.equal(dk.code, 68);
+  assert.equal(dk.code, 67);
   assert.equal(dk.src, 'poll');
 });

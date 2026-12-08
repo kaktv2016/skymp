@@ -14,7 +14,7 @@ export function installNpcStudioClient(ctx: any, source: string) {
 
   const F8_SCAN_CODE = 66; // DirectInput DIK_F8 (primary)
   const F4_SCAN_CODE = 62; // DirectInput DIK_F4 (secondary)
-  const F9_SCAN_CODE = 67; // DirectInput DIK_F9 (verified live in SkyrimSE via Input.getNthKeyPressed)
+  const F3_SCAN_CODE = 61; // DirectInput DIK_F3 (unused by Skyrim/SkyMP/CommunityShaders)
   const blockedMenus = [
     'Loading Menu',
     'Main Menu',
@@ -45,11 +45,11 @@ export function installNpcStudioClient(ctx: any, source: string) {
   let lastKeyDiagAt = 0;
   let bootReported = false;
   let actorReadyAt = 0;
+  let updateTicks = 0;
   let disposed = false;
   let pendingHotkey = false;
-  let heldF8 = false;
-  let heldF4 = false;
-  let heldF9 = false;
+  let heldStudioKey = -1;
+  let heldFallback = false;
   let heldDiagKey = -1;
   let cursorPainted = -1;
   const cursorLease = { hidden: false, previous: true, native: false, previousGold: false };
@@ -278,6 +278,10 @@ export function installNpcStudioClient(ctx: any, source: string) {
     sp.browser.executeJavaScript('(' + source + ')(' + serialized + ');');
   }
 
+  function isStudioHotkeyCode(code: number): boolean {
+    return code === F8_SCAN_CODE || code === F4_SCAN_CODE || code === F3_SCAN_CODE;
+  }
+
   function isDiagKeyCode(code: number): boolean {
     return (
       code >= 59 &&
@@ -286,9 +290,7 @@ export function installNpcStudioClient(ctx: any, source: string) {
       code !== 60 && // F2 (browser toggle)
       code !== 64 && // F6 (browser focus)
       code !== 65 && // F7 (chat)
-      code !== F8_SCAN_CODE &&
-      code !== F4_SCAN_CODE &&
-      code !== F9_SCAN_CODE
+      !isStudioHotkeyCode(code)
     );
   }
 
@@ -303,42 +305,66 @@ export function installNpcStudioClient(ctx: any, source: string) {
     } catch {}
   }
 
-  function pollKey() {
+  function pollKey(fromKeys = false) {
     if (disposed || ctx._expired) return;
-    let f8Down = false;
-    let f4Down = false;
-    let f9Down = false;
+    let pressedStudioKey = -1;
     let scannedDiagCode = -1;
+    let usedGetNth = false;
     try {
-      if (sp.Input && typeof sp.Input.isKeyPressed === 'function') {
-        f8Down = !!sp.Input.isKeyPressed(F8_SCAN_CODE);
-        f4Down = !!sp.Input.isKeyPressed(F4_SCAN_CODE);
-        f9Down = !!sp.Input.isKeyPressed(F9_SCAN_CODE);
-      }
       if (
         sp.Input &&
         typeof sp.Input.getNumKeysPressed === 'function' &&
         typeof sp.Input.getNthKeyPressed === 'function'
       ) {
+        usedGetNth = true;
         const count = Math.min(Number(sp.Input.getNumKeysPressed()) || 0, 8);
         for (let i = 0; i < count; i++) {
           const k = Number(sp.Input.getNthKeyPressed(i));
-          if (k === F8_SCAN_CODE) f8Down = true;
-          else if (k === F4_SCAN_CODE) f4Down = true;
-          else if (k === F9_SCAN_CODE) f9Down = true;
-          else if (scannedDiagCode < 0 && isDiagKeyCode(k)) scannedDiagCode = k;
+          if (isStudioHotkeyCode(k)) {
+            if (pressedStudioKey < 0) pressedStudioKey = k;
+          } else if (scannedDiagCode < 0 && isDiagKeyCode(k)) {
+            scannedDiagCode = k;
+          }
         }
+      } else if (sp.Input && typeof sp.Input.isKeyPressed === 'function') {
+        if (sp.Input.isKeyPressed(F8_SCAN_CODE)) pressedStudioKey = F8_SCAN_CODE;
+        else if (sp.Input.isKeyPressed(F4_SCAN_CODE)) pressedStudioKey = F4_SCAN_CODE;
+        else if (sp.Input.isKeyPressed(F3_SCAN_CODE)) pressedStudioKey = F3_SCAN_CODE;
       }
     } catch {}
     if (scannedDiagCode >= 0 && scannedDiagCode !== heldDiagKey) {
       reportDiagKey(scannedDiagCode, -1, 'poll');
     }
     heldDiagKey = scannedDiagCode;
-    const triggered = pendingHotkey || (f8Down && !heldF8) || (f4Down && !heldF4) || (f9Down && !heldF9);
-    pendingHotkey = false;
-    heldF8 = f8Down;
-    heldF4 = f4Down;
-    heldF9 = f9Down;
+
+    let triggered = false;
+    let triggerKey = pressedStudioKey;
+    if (pendingHotkey) {
+      triggered = true;
+      pendingHotkey = false;
+    } else if (usedGetNth) {
+      if (pressedStudioKey >= 0 && pressedStudioKey !== heldStudioKey) triggered = true;
+      heldStudioKey = pressedStudioKey;
+    } else {
+      const down = pressedStudioKey >= 0;
+      if (down && !heldFallback) triggered = true;
+      heldFallback = down;
+    }
+    if (fromKeys && !bootReported) {
+      try {
+        if (sp.mpClientPlugin && sp.mpClientPlugin.isConnected() && ctx.getMyFormIdInServerFormat() > 0) {
+          bootReported = true;
+          ctx.sendEvent({
+            op: 'clientReady',
+            hasInput: !!(sp.Input && typeof sp.Input.isKeyPressed === 'function'),
+            hasGetNth: usedGetNth,
+            updates: updateTicks,
+            ver: 'g31h',
+          });
+        }
+      } catch {}
+    }
+
     const now = Date.now();
     if (!triggered || now - lastToggle < 400) return;
     if (shown) {
@@ -400,11 +426,11 @@ export function installNpcStudioClient(ctx: any, source: string) {
       } catch {}
       ctx.sendEvent(crosshairFormId ? { op: 'open', crosshairFormId } : { op: 'open' });
     } else {
-      diag('hotkey skipped focus=' + isFocused + ' text=' + isText + ' menu=' + isMenuBlocked + ' dlg=' + isDlg + ' conn=' + isConn);
+      diag('hotkey skipped key=' + triggerKey + ' focus=' + isFocused + ' text=' + isText + ' menu=' + isMenuBlocked + ' dlg=' + isDlg + ' conn=' + isConn);
       if (isConn && now - lastDiagAt >= 2000) {
         lastDiagAt = now;
         try {
-          ctx.sendEvent({ op: 'diagF8', focus: isFocused, text: isText, menu: isMenuBlocked, dlg: isDlg });
+          ctx.sendEvent({ op: 'diagF8', key: triggerKey, focus: isFocused, text: isText, menu: isMenuBlocked, dlg: isDlg });
         } catch {}
       }
     }
@@ -429,7 +455,7 @@ export function installNpcStudioClient(ctx: any, source: string) {
       if (!down) return;
       const dev = typeof e.device === 'number' ? e.device : 0;
       const isKbd = dev === 0 || dev === 3;
-      if (isKbd && (e.code === F8_SCAN_CODE || e.code === F4_SCAN_CODE || e.code === F9_SCAN_CODE)) {
+      if (isKbd && isStudioHotkeyCode(e.code)) {
         pendingHotkey = true;
         return;
       }
@@ -470,6 +496,7 @@ export function installNpcStudioClient(ctx: any, source: string) {
 
   handles.push(
     sp.on('update', () => {
+      updateTicks++;
       if (ctx._expired) {
         manager.dispose();
         return;
@@ -519,7 +546,6 @@ export function installNpcStudioClient(ctx: any, source: string) {
       } else if (!bootReported) {
         const nowBoot = Date.now();
         if (!actorReadyAt) actorReadyAt = nowBoot;
-        // Wait 1500ms after actorId first appears so "1 logged as 1" has completed on server before reporting clientReady.
         if (nowBoot - actorReadyAt >= 1500) {
           bootReported = true;
           try {
@@ -527,7 +553,8 @@ export function installNpcStudioClient(ctx: any, source: string) {
               op: 'clientReady',
               hasInput: !!(sp.Input && typeof sp.Input.isKeyPressed === 'function'),
               hasGetNth: !!(sp.Input && typeof sp.Input.getNumKeysPressed === 'function' && typeof sp.Input.getNthKeyPressed === 'function'),
-              ver: 'g31g',
+              updates: updateTicks,
+              ver: 'g31h',
             });
           } catch {}
         }
