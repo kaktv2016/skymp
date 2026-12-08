@@ -360,7 +360,14 @@ The continuation reproduced the signed client JS byte for byte from `09a7cdbe`, 
     - Executed authorized Dry Runs across Runtime, Pack (`pack-v1.0.11 -> pack-v1.0.12`), and CAS (`seq 1 -> 2`, `0` blob PUTs) with `LOCAL_RUNTIME_UNCHANGED=True`.
     - Executed **Authorized Live Runtime Policy 7-Day Renewal**: `RUNTIME_RENEWED_AND_VERIFIED`, `putRequests: 1` (`runtime/steam-1170.json`, **`0` CAS blob PUTs**), `sha256: fd4e25bd2953c7f4c370cb214cf30b2e520b3306f86e217f1132840383726ca5`, `expiresAt: 2026-12-15T16:20:59.556Z` (`168h / 7.0d`), `inventoryHashBefore === inventoryHashAfter` (`bf1fd1c8...`), live 5-class `npm run check:metadata` = **`exit 0` (`matchesLocal: true`)**.
     - Full Gate C: **`666/666` PASS** (`1/1` real NSIS + `665/665` unit/integration, `0` fail/skip), `release-preflight.mjs` PASS (`publicReleaseReady: false`), `git diff --stat 66c17321 -- src/main` = empty.
-    - **Blocked strictly on Owner GitHub Authentication (`gh auth status` invalid keyring token) & sandbox git push proxy:** Remaining steps (`gh auth login`, promote to `main` + push, run `scripts/activate-m0-github-env.ps1`, run live `--renew-pack --days 7 --force`, run real `v0.2.0` Manual Smoke Test, then enable `17 */6 * * *` schedule in Step 13) are ready for Owner execution.
+    - **Live Activation, Real `v0.2.0` Manual Smoke Test & Step 13 Schedule Enablement (`a51aa303512884bb29c8e9520b5f546c4772bf7c`):**
+      - GitHub Protected Environment `metadata-renewal` configured on `main`; GitHub Actions `Frostveil Metadata Renewal` (`workflow_dispatch` on `main`, `2026-12-08T16:34:13Z`) = **`completed / success`** (`Automation Configured = CONFIGURED`).
+      - Live Server Pack renewed to **`pack-v1.0.12`** (`expiresAt: 2026-12-15T16:34:21.819Z`, `167.9h`, `manifestHash: f4b7115a...0980faf`, `contentFingerprint: 98320278...` byte-for-byte unchanged); Live 5-Class `npm run check:metadata -- --remote-only` = **`exit 0`** (`runtimePolicy=OK`, `serverPack=OK`, `casManifest=OK seq 1 / 0 blob re-uploads`, `predownloadManifest=NOT_ACTIVE`, `launcherUpdateMetadata=OK v0.1.35`).
+      - **Real Installed Packaged Launcher `v0.2.0` (`66c17321`, `D:\Skyrim RP Launcher`) Manual Smoke Test PASS (`2026-12-08T16:37Z`):**
+        - `diagnostics.json`: `2026-12-08T16:37:41.076Z CAS play v1.0.22: 0 applied, 7391 reused, 0 B (0 req)` and `2026-12-08T16:38:31.756Z SKSE process started`.
+        - `D:\Skyrim RP Launcher Data\production-download-history\trusted-versions.json`: cleanly recorded `version: "1.0.12"`, `hash: "f4b7115a...0980faf"`.
+        - `D:\Skyrim RP Launcher Data\cache\cas\cas-manifest-ledger.json`: cleanly preserved `frostveil-modpack-1.0.22` (`sequence: 1`, `manifestSha256: db7a20d5...0537d7`).
+      - **Step 13 Enabled (`a51aa303`):** Uncommented `schedule: - cron: '17 */6 * * *'` in `.github/workflows/metadata-renewal.yml` (ready to push/ff-merge to `main` and observe first autonomous scheduled run -> `Automation Operational = OPERATIONAL`).
 
 ## M1-A — Multiplayer Preparation & Diagnostics revision 1
 
