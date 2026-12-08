@@ -15,6 +15,7 @@ interface Platform {
   writeLogs?(plugin:string, message:string):void;
   mpClientPlugin: { isConnected():boolean };
   Ui: { isMenuOpen(name:string):boolean; isTextInputEnabled():boolean };
+  Input?: { isKeyPressed?(dxKeycode:number):boolean };
   on(name:string, callback:(event:any)=>void):unknown;
   unsubscribe(handle:unknown):void;
 }
@@ -33,7 +34,7 @@ export function installChatClient(ctx:ClientContext, config:ChatConfig, uiSource
   var clientId=Date.now().toString(36)+'_'+Math.random().toString(36).slice(2);
   var lease=0, lastOpen=-Infinity, cefToggleAt=-Infinity;
   var composing=false;
-  var heldF7=false,heldEscape=false;
+  var heldF7=false,heldEscape=false,heldStudioFallback=false,lastStudioFallbackAt=0;
   var badMenus=['BarterMenu','Book Menu','ContainerMenu','Crafting Menu','GiftMenu','InventoryMenu','Journal Menu','Lockpicking Menu','Loading Menu','MapMenu','RaceSex Menu','StatsMenu','TweenMenu','Console','Console Native UI Menu','Main Menu','Dialogue Menu','MessageBoxMenu','MagicMenu','FavoritesMenu','Quantity Menu','Sleep/Wait Menu'];
   function log(message:string) {
     var line='[rp-chat] '+message;
@@ -122,7 +123,19 @@ export function installChatClient(ctx:ClientContext, config:ChatConfig, uiSource
     isComposing:function(){return opened && composing && !ctx._expired;},
     handleKeys:function(f7:boolean,escape:boolean){
       var studio=sp.storage.__fvNpcStudio;
-      if(studio && typeof studio==='object' && typeof studio.pollKey==='function'){try{studio.pollKey();}catch{}}
+      if(studio && typeof studio==='object' && typeof studio.pollKey==='function'){
+        try{studio.pollKey();}catch(err){log('studio.pollKey error: '+String(err));}
+      } else if(connected && !opened && !sheetOpened && sp.Input && typeof sp.Input.isKeyPressed==='function') {
+        var studioDown=false;
+        try{studioDown=!!sp.Input.isKeyPressed(66)||!!sp.Input.isKeyPressed(62);}catch{}
+        var nowMs=Date.now();
+        if(studioDown && !heldStudioFallback && nowMs-lastStudioFallbackAt>=600 && !blocked() && !sp.browser.isFocused() && sp.storage.__fvDialogueOpen!==true && sp.storage.__fvNpcStudioOpen!==true) {
+          lastStudioFallbackAt=nowMs;
+          log('studio bridge missing; forwarding hotkey via /npc studio');
+          ctx.sendEvent({v:1,id:clientId+'_'+(++request),text:'/npc studio'});
+        }
+        heldStudioFallback=studioDown;
+      }
       var owned=opened||sheetOpened;
       if(escape && !heldEscape && owned && !composing)close();
       if(f7 && !heldF7)toggleChat();

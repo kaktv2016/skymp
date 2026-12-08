@@ -41,11 +41,13 @@ export function installNpcStudioClient(ctx: any, source: string) {
   let actor = 0;
   let lastToggle = 0;
   let lastDiagAt = 0;
+  let lastKeyDiagAt = 0;
   let bootReported = false;
   let disposed = false;
   let pendingHotkey = false;
   let heldF8 = false;
   let heldF4 = false;
+  let heldDiagKey = -1;
   let cursorPainted = -1;
   const cursorLease = { hidden: false, previous: true, native: false, previousGold: false };
 
@@ -273,16 +275,59 @@ export function installNpcStudioClient(ctx: any, source: string) {
     sp.browser.executeJavaScript('(' + source + ')(' + serialized + ');');
   }
 
+  function isDiagKeyCode(code: number): boolean {
+    return (
+      code === 61 || // F3
+      code === 63 || // F5
+      code === 67 || // F9
+      code === 68 || // F10
+      code === 87 || // F11
+      code === 88 || // F12
+      code === 199 || // Home
+      code === 207 || // End
+      code === 210 // Insert
+    );
+  }
+
+  function reportDiagKey(code: number, dev: number, src: string) {
+    const now = Date.now();
+    if (now - lastKeyDiagAt < 1500) return;
+    try {
+      if (!sp.mpClientPlugin || !sp.mpClientPlugin.isConnected()) return;
+      if (ctx.getMyFormIdInServerFormat() <= 0) return;
+      lastKeyDiagAt = now;
+      ctx.sendEvent({ op: 'diagKey', code, dev, src });
+    } catch {}
+  }
+
   function pollKey() {
     if (disposed || ctx._expired) return;
     let f8Down = false;
     let f4Down = false;
+    let scannedDiagCode = -1;
     try {
       if (sp.Input && typeof sp.Input.isKeyPressed === 'function') {
         f8Down = !!sp.Input.isKeyPressed(F8_SCAN_CODE);
         f4Down = !!sp.Input.isKeyPressed(F4_SCAN_CODE);
       }
+      if (
+        sp.Input &&
+        typeof sp.Input.getNumKeysPressed === 'function' &&
+        typeof sp.Input.getNthKeyPressed === 'function'
+      ) {
+        const count = Math.min(Number(sp.Input.getNumKeysPressed()) || 0, 8);
+        for (let i = 0; i < count; i++) {
+          const k = Number(sp.Input.getNthKeyPressed(i));
+          if (k === F8_SCAN_CODE) f8Down = true;
+          else if (k === F4_SCAN_CODE) f4Down = true;
+          else if (scannedDiagCode < 0 && isDiagKeyCode(k)) scannedDiagCode = k;
+        }
+      }
     } catch {}
+    if (scannedDiagCode >= 0 && scannedDiagCode !== heldDiagKey) {
+      reportDiagKey(scannedDiagCode, -1, 'poll');
+    }
+    heldDiagKey = scannedDiagCode;
     const triggered = pendingHotkey || (f8Down && !heldF8) || (f4Down && !heldF4);
     pendingHotkey = false;
     heldF8 = f8Down;
@@ -336,14 +381,17 @@ export function installNpcStudioClient(ctx: any, source: string) {
 
   handles.push(
     sp.on('buttonEvent', (e: any) => {
-      if (
-        e &&
-        e.isDown &&
-        !e.isRepeating &&
-        (e.device === 0 || e.device === undefined) &&
-        (e.code === F8_SCAN_CODE || e.code === F4_SCAN_CODE)
-      ) {
+      if (!e || e.isRepeating) return;
+      const down = !!(e.isDown || (e.isPressed && !e.isHeld));
+      if (!down) return;
+      const dev = typeof e.device === 'number' ? e.device : 0;
+      const isKbd = dev === 0 || dev === 3;
+      if (isKbd && (e.code === F8_SCAN_CODE || e.code === F4_SCAN_CODE)) {
         pendingHotkey = true;
+        return;
+      }
+      if (isKbd && typeof e.code === 'number' && isDiagKeyCode(e.code)) {
+        reportDiagKey(e.code, dev, 'btn');
       }
     }),
   );
@@ -417,26 +465,32 @@ export function installNpcStudioClient(ctx: any, source: string) {
         cursorPainted = lastSeq;
       }
 
-      if (!bootReported) {
+      let currentActor = 0;
+      try {
+        currentActor = sp.mpClientPlugin && sp.mpClientPlugin.isConnected() ? Number(ctx.getMyFormIdInServerFormat()) || 0 : 0;
+      } catch {}
+
+      if (currentActor <= 0) {
+        bootReported = false;
+      } else if (!bootReported) {
+        bootReported = true;
         try {
-          if (sp.mpClientPlugin && sp.mpClientPlugin.isConnected()) {
-            bootReported = true;
-            ctx.sendEvent({
-              op: 'clientReady',
-              hasInput: !!(sp.Input && typeof sp.Input.isKeyPressed === 'function'),
-            });
-          }
+          ctx.sendEvent({
+            op: 'clientReady',
+            hasInput: !!(sp.Input && typeof sp.Input.isKeyPressed === 'function'),
+            hasGetNth: !!(sp.Input && typeof sp.Input.getNumKeysPressed === 'function' && typeof sp.Input.getNthKeyPressed === 'function'),
+            ver: 'g31f',
+          });
         } catch {}
       }
 
       pollKey();
 
       try {
-        const current = ctx.getMyFormIdInServerFormat();
-        if (shown && (!sp.mpClientPlugin.isConnected() || current !== actor || blocked() || !sp.browser.isFocused())) {
+        if (shown && (!sp.mpClientPlugin.isConnected() || currentActor !== actor || blocked() || !sp.browser.isFocused())) {
           close(true);
         }
-        actor = current;
+        actor = currentActor;
       } catch {}
     }),
   );

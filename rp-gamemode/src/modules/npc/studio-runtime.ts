@@ -317,7 +317,22 @@ export class NpcStudioRuntime {
       if (p.op === 'clientReady') {
         const budget = this.consumeRateBudget(actor);
         if (budget !== 'ok') return false;
-        this.deps.log(`[rp-npc-studio] clientReady actor=${actor.toString(16)} hasInput=${!!p.hasInput}`);
+        const ver = typeof p.ver === 'string' && /^[A-Za-z0-9._-]{1,16}$/.test(p.ver) ? p.ver : 'unknown';
+        this.deps.log(
+          `[rp-npc-studio] clientReady actor=${actor.toString(16)} ver=${ver} hasInput=${!!p.hasInput} hasGetNth=${!!p.hasGetNth}`,
+        );
+        return true;
+      }
+
+      if (p.op === 'diagKey') {
+        const budget = this.consumeRateBudget(actor);
+        if (budget !== 'ok') return false;
+        const code = typeof p.code === 'number' && Number.isInteger(p.code) && p.code >= 0 && p.code <= 512 ? p.code : -1;
+        const dev = typeof p.dev === 'number' && Number.isInteger(p.dev) && p.dev >= -1 && p.dev <= 16 ? p.dev : -1;
+        const src = p.src === 'btn' || p.src === 'poll' ? p.src : 'other';
+        this.deps.log(
+          `[rp-npc-studio] diagKey actor=${actor.toString(16)} allowed=${this.deps.allowed(actor)} code=${code} dev=${dev} src=${src}`,
+        );
         return true;
       }
 

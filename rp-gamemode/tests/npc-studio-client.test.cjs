@@ -483,3 +483,72 @@ test('npcStudioSources opens via Input.isKeyPressed(66), resists non-F8 buttonEv
   handlers.browserMessage({ arguments: ['fv-npc-studio', JSON.stringify({ op: 'copyMyEquipment', npcId: 'n1', token: 't-fast' })] });
   assert.deepEqual(JSON.parse(JSON.stringify(sentEvents.at(-1).liveWorn)), []);
 });
+
+test('npcStudioSources gates clientReady on valid server actorId, supports getNthKeyPressed scan, and emits bounded diagKey', () => {
+  const sources = npcStudioSources();
+  const handlers = {};
+  const sentEvents = [];
+  let actorId = 0; // Simulates pre-login window where isConnected()===true before "1 logged as 1"
+  let pressedKeys = [];
+  let nowMs = 20_000;
+
+  const sp = {
+    storage: {},
+    browser: {
+      isVisible: () => false, setVisible() {},
+      isFocused: () => false, setFocused() {},
+      executeJavaScript() {},
+    },
+    Ui: { isMenuOpen: () => false, isTextInputEnabled: () => false },
+    Input: {
+      isKeyPressed: () => false,
+      getNumKeysPressed: () => pressedKeys.length,
+      getNthKeyPressed: idx => pressedKeys[idx] ?? 0,
+    },
+    mpClientPlugin: { isConnected: () => true },
+    Game: { getCurrentCrosshairRef: () => null },
+    on(event, fn) { handlers[event] = fn; return { event, fn }; },
+    once() {},
+    unsubscribe() {},
+  };
+  const ctx = {
+    sp,
+    _expired: false,
+    sendEvent: payload => sentEvents.push(payload),
+    getMyFormIdInServerFormat: () => actorId,
+    getFormIdInServerFormat: id => id,
+  };
+  const MockDate = { now: () => nowMs };
+  vm.runInNewContext(sources.event, { ctx, Date: MockDate });
+
+  // While actorId === 0, clientReady must NOT fire prematurely
+  handlers.update();
+  assert.equal(sentEvents.filter(e => e.op === 'clientReady').length, 0);
+
+  // Once actorId becomes valid (> 0), clientReady fires with ver='g31f', hasInput, hasGetNth
+  actorId = 0xff000001;
+  handlers.update();
+  const ready = sentEvents.find(e => e.op === 'clientReady');
+  assert.ok(ready);
+  assert.equal(ready.ver, 'g31f');
+  assert.equal(ready.hasInput, true);
+  assert.equal(ready.hasGetNth, true);
+
+  // Even when isKeyPressed() returns false, getNthKeyPressed() returning 66 (F8) opens Studio
+  pressedKeys = [66];
+  handlers.update();
+  assert.equal(sentEvents.filter(e => e.op === 'open').length, 1);
+
+  // Non-studio F-key (F9=67) emits bounded diagKey; movement key (W=17) does NOT
+  pressedKeys = [17];
+  handlers.update();
+  assert.equal(sentEvents.filter(e => e.op === 'diagKey').length, 0);
+
+  nowMs += 2000;
+  pressedKeys = [67];
+  handlers.update();
+  const dk = sentEvents.find(e => e.op === 'diagKey');
+  assert.ok(dk);
+  assert.equal(dk.code, 67);
+  assert.equal(dk.src, 'poll');
+});
