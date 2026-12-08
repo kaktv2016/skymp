@@ -520,19 +520,16 @@ test('npcStudioSources gates clientReady on valid server actorId, supports getNt
   const MockDate = { now: () => nowMs };
   vm.runInNewContext(sources.event, { ctx, Date: MockDate });
 
-  // While actorId === 0, clientReady must NOT fire prematurely
-  handlers.update();
+  // While actorId === 0, clientReady must NOT fire prematurely even on pollKey(true)
+  sp.storage.__fvNpcStudio.pollKey(true);
   assert.equal(sentEvents.filter(e => e.op === 'clientReady').length, 0);
 
-  // Once actorId becomes valid (> 0), clientReady waits 1500ms settle window so server login finishes first
+  // Once actorId becomes valid (> 0), first in-game keypress pollKey(true) emits clientReady with ver='g31i'
   actorId = 0xff000001;
-  handlers.update();
-  assert.equal(sentEvents.filter(e => e.op === 'clientReady').length, 0);
-  nowMs += 1600;
-  handlers.update();
+  sp.storage.__fvNpcStudio.pollKey(true);
   const ready = sentEvents.find(e => e.op === 'clientReady');
   assert.ok(ready);
-  assert.equal(ready.ver, 'g31h');
+  assert.equal(ready.ver, 'g31i');
   assert.equal(ready.hasInput, true);
   assert.equal(ready.hasGetNth, true);
 

@@ -348,8 +348,9 @@ export class NpcStudioRuntime {
       if (p.op === 'diagF8') {
         const budget = this.consumeRateBudget(actor);
         if (budget !== 'ok') return false;
+        const key = typeof p.key === 'number' && Number.isInteger(p.key) ? p.key : -1;
         this.deps.log(
-          `[rp-npc-studio] diagF8 actor=${actor.toString(16)} allowed=${this.deps.allowed(actor)} focus=${!!p.focus} text=${!!p.text} menu=${!!p.menu} dlg=${!!p.dlg}`,
+          `[rp-npc-studio] diagF8 actor=${actor.toString(16)} allowed=${this.deps.allowed(actor)} key=${key} focus=${!!p.focus} text=${!!p.text} menu=${!!p.menu} dlg=${!!p.dlg}`,
         );
         return true;
       }
