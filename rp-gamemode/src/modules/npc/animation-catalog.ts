@@ -19,31 +19,39 @@ export interface AnimationProfile {
 export const RESET_ANIMATION_EVENT = 'IdleForceDefaultState';
 
 /**
- * Strictly allowlisted Skyrim SE animation events safe for stationary NPCs.
+ * Strictly allowlisted Skyrim SE animation events verified directly against
+ * real Skyrim.esm IDLE ENAM records and Skyrim - Animations.bsa Havok behavior graphs.
  * Clients may only select by preset ID; arbitrary event strings are refused.
  */
 export const ANIMATION_CATALOG: readonly AnimationPreset[] = [
   { id: 'default', label: 'Standing Default', labelTh: 'ยืนปกติ (รีเซ็ตท่า)', category: 'idle', event: RESET_ANIMATION_EVENT, loop: false },
-  { id: 'arms-crossed', label: 'Arms Crossed', labelTh: 'ยืนกอดอก', category: 'idle', event: 'IdleArmsCrossedStart', loop: true },
-  { id: 'lean-wall', label: 'Lean Relaxed', labelTh: 'ยืนพิงสบายๆ', category: 'idle', event: 'IdleWallLeanStart', loop: true },
+  { id: 'arms-crossed', label: 'Arms Crossed', labelTh: 'ยืนกอดอก', category: 'idle', event: 'OffsetArmsCrossedStart', loop: true },
+  { id: 'hands-behind-back', label: 'Hands Behind Back', labelTh: 'ยืนไพล่หลัง', category: 'idle', event: 'IdleHandsBehindBack', loop: true },
   { id: 'warm-hands', label: 'Warm Hands', labelTh: 'ผิงไฟอุ่นมือ (ยืน)', category: 'idle', event: 'IdleWarmHandsStanding', loop: true },
   { id: 'warm-hands-crouched', label: 'Warm Hands Crouched', labelTh: 'นั่งผิงไฟอุ่นมือ', category: 'idle', event: 'IdleWarmHandsCrouched', loop: true },
+  { id: 'warm-arms', label: 'Warm Arms (Cold)', labelTh: 'กอดแขนกันหนาว', category: 'idle', event: 'IdleWarmArms', loop: true },
   { id: 'sit-cross-legged', label: 'Sit Cross-Legged', labelTh: 'นั่งขัดสมาธิกับพื้น', category: 'idle', event: 'IdleSitCrossLeggedEnter', loop: true },
   { id: 'pray', label: 'Praying', labelTh: 'ยืนสวดภาวนา', category: 'idle', event: 'IdlePray', loop: true },
-  { id: 'pray-crouched', label: 'Kneel & Pray', labelTh: 'คุกเข่าสวดภาวนา', category: 'idle', event: 'IdlePrayCrouched', loop: true },
+  { id: 'pray-crouched', label: 'Kneel & Pray', labelTh: 'คุกเข่าสวดภาวนา', category: 'idle', event: 'IdlePrayCrouchedEnter', loop: true },
+  { id: 'kneel-blessing', label: 'Kneel for Blessing', labelTh: 'คุกเข่าขอพร', category: 'idle', event: 'IdleBlessingKneelEnter', loop: true },
+  { id: 'meditate', label: 'Meditate', labelTh: 'นั่งสมาธิ', category: 'idle', event: 'IdleGreybeardMeditateEnter', loop: true },
   { id: 'study-read', label: 'Study / Inspect', labelTh: 'ตรวจสอบเอกสาร', category: 'work', event: 'IdleStudy', loop: true },
   { id: 'write-ledger', label: 'Read Note / Ledger', labelTh: 'อ่านบันทึก/บัญชี', category: 'work', event: 'IdleNoteRead', loop: true },
-  { id: 'sweep', label: 'Sweep Floor', labelTh: 'กวาดพื้น', category: 'work', event: 'IdleSweep', loop: true },
-  { id: 'drink-tankard', label: 'Drink Tankard', labelTh: 'ดื่มจากเหยือก', category: 'social', event: 'IdleDrink', loop: false },
-  { id: 'eat-bread', label: 'Eat Ration', labelTh: 'กินอาหาร', category: 'social', event: 'IdleEat', loop: false },
+  { id: 'read-book', label: 'Read Book', labelTh: 'ยืนอ่านหนังสือ', category: 'work', event: 'IdleBook_Read', loop: true },
+  { id: 'sweep', label: 'Sweep Floor', labelTh: 'กวาดพื้น', category: 'work', event: 'idleLooseSweepingStart', loop: true },
+  { id: 'wipe-brow', label: 'Wipe Brow', labelTh: 'ปาดเหงื่อ', category: 'work', event: 'IdleWipeBrow', loop: false },
+  { id: 'drink-tankard', label: 'Drink Tankard', labelTh: 'ดื่มจากเหยือก', category: 'social', event: 'idleDrinkingStandingStart', loop: true },
+  { id: 'eat-bread', label: 'Eat Ration', labelTh: 'กินอาหาร', category: 'social', event: 'idleEatingStandingStart', loop: true },
   { id: 'wave', label: 'Friendly Wave', labelTh: 'โบกมือทักทาย', category: 'social', event: 'IdleWave', loop: false },
-  { id: 'applause', label: 'Applause', labelTh: 'ปรบมือ', category: 'social', event: 'IdleApplause', loop: false },
+  { id: 'applause', label: 'Applause', labelTh: 'ปรบมือ', category: 'social', event: 'IdleApplaud3', loop: false },
+  { id: 'cheer', label: 'Cheer', labelTh: 'โห่ร้องเชียร์', category: 'social', event: 'IdleCivilWarCheer', loop: false },
   { id: 'laugh', label: 'Laugh', labelTh: 'หัวเราะ', category: 'social', event: 'IdleLaugh', loop: false },
   { id: 'play-lute', label: 'Play Lute', labelTh: 'ดีดพิณ (Lute)', category: 'music', event: 'IdleLuteStart', loop: true },
   { id: 'play-flute', label: 'Play Flute', labelTh: 'เป่าขลุ่ย (Flute)', category: 'music', event: 'IdleFluteStart', loop: true },
   { id: 'play-drum', label: 'Play Drum', labelTh: 'ตีกลอง (Drum)', category: 'music', event: 'IdleDrumStart', loop: true },
   { id: 'guard-salute', label: 'Guard Salute', labelTh: 'ทำความเคารพยาม', category: 'guard', event: 'IdleSalute', loop: false },
   { id: 'guard-attention', label: 'Hold Watch', labelTh: 'ยืนคุมเชิง/เฝ้ายาม', category: 'guard', event: 'IdleExamine', loop: true },
+  { id: 'clean-sword', label: 'Clean Sword', labelTh: 'เช็ดดาบ', category: 'guard', event: 'IdleCleanSword', loop: true },
 ];
 
 const BY_ID = new Map<string, AnimationPreset>(ANIMATION_CATALOG.map(entry => [entry.id, entry]));

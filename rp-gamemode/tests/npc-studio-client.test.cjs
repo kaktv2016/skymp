@@ -143,11 +143,14 @@ test('npcStudioSources installs F8 hotkey, crosshair auto-select, cursor lease, 
   vm.runInNewContext(sources.event, { ctx, Date });
   assert.ok(sp.storage.__fvNpcStudio);
 
-  // Blocked when Dialogue is open
+  // Blocked when Dialogue is open (never sends open; emits bounded diagF8 diagnostic)
   sp.storage.__fvDialogueOpen = true;
   handlers.buttonEvent({ isDown: true, isRepeating: false, device: 0, code: 66 });
   handlers.update();
-  assert.equal(sentEvents.length, 0);
+  assert.equal(sentEvents.filter(e => e.op === 'open').length, 0);
+  assert.equal(sentEvents[0]?.op, 'diagF8');
+  assert.equal(sentEvents[0]?.dlg, true);
+  sentEvents.length = 0;
 
   // Press F8 when clear -> sends open with crosshair NPC formId
   sp.storage.__fvDialogueOpen = false;
@@ -237,7 +240,7 @@ test('npcStudioBrowser renders XSS-safe DOM with textContent only and handles ES
       },
     ],
     templates: [{ id: 'studio-custom', displayName: 'Custom', category: 'custom', supportsAppearance: true }],
-    animations: [{ id: 'arms-crossed', label: 'Arms Crossed', labelTh: 'ยืนกอดอก', category: 'idle', event: 'IdleArmsCrossedStart', loop: true }],
+    animations: [{ id: 'arms-crossed', label: 'Arms Crossed', labelTh: 'ยืนกอดอก', category: 'idle', event: 'OffsetArmsCrossedStart', loop: true }],
     presets: { appearancePresets: [], outfitPresets: [] },
     dialogues: [{ id: 'courier-clerk', version: 1 }],
     catalog: { query: '', slot: '', total: 0, items: [] },
@@ -369,15 +372,18 @@ test('npcStudioSources reads live worn equipment (including ESL 0xFE mods & nake
   };
   vm.runInNewContext(sources.event, { ctx, Date });
 
-  // Open via F8 -> attaches liveWorn with standard + ESL FormDescs
+  // Open via F8 -> sends minimal open packet (no heavy liveWorn on hotkey tick)
   handlers.buttonEvent({ isDown: true, isRepeating: false, device: 0, code: 66 });
   handlers.update();
-  assert.equal(sentEvents[0].op, 'open');
-  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents[0].liveWorn.map(x => x.desc))), ['10:HairArmor.esl', '13952:Skyrim.esm', '13989:Skyrim.esm']);
+  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents[0])), { op: 'open' });
 
   // Receive snapshot -> injects thumbOrigin http://127.0.0.1:3000
   vm.runInNewContext(sources.owner, { ctx: { sp, value: { closed: false, token: 't-live', seq: 1, npcs: [] } } });
   assert.ok(executedJs.at(-1).includes('"thumbOrigin":"http://127.0.0.1:3000"'));
+
+  // Clicking copyMyEquipment attaches liveWorn with standard + ESL FormDescs
+  handlers.browserMessage({ arguments: ['fv-npc-studio', JSON.stringify({ op: 'copyMyEquipment', npcId: 'n1', token: 't-live' })] });
+  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents.at(-1).liveWorn.map(x => x.desc))), ['10:HairArmor.esl', '13952:Skyrim.esm', '13989:Skyrim.esm']);
 
   // Strip admin naked -> copyMyEquipment sends explicit empty liveWorn: [] (never falls back to Viking armor!)
   wornByMask.clear();
@@ -435,16 +441,11 @@ test('npcStudioSources opens via Input.isKeyPressed(66), resists non-F8 buttonEv
   const MockDate = { now: () => nowMs };
   vm.runInNewContext(sources.event, { ctx, Date: MockDate });
 
-  // 1) F8 pressed via Input.isKeyPressed(66) ONLY (no buttonEvent at all!) -> opens Studio with fast getExtraContainerChanges worn items
+  // 1) F8 pressed via Input.isKeyPressed(66) ONLY (no buttonEvent at all!) -> opens Studio cleanly with minimal packet
   f8Pressed = true;
   handlers.update();
   assert.equal(sentEvents.length, 1);
-  assert.equal(sentEvents[0].op, 'open');
-  assert.equal(sentEvents[0].crosshairFormId, undefined);
-  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents[0].liveWorn)), [
-    { desc: '13952:Skyrim.esm', name: 'Steel Armor' },
-    { desc: '13989:Skyrim.esm', name: 'Steel Sword', wornLeft: true },
-  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents[0])), { op: 'open' });
 
   // 2) Holding F8 across subsequent ticks must NOT re-trigger even after 400ms cooldown
   nowMs += 1000;
@@ -457,11 +458,22 @@ test('npcStudioSources opens via Input.isKeyPressed(66), resists non-F8 buttonEv
 
   // 3) Pressing F8 via buttonEvent followed immediately by another key (W=17) in the same frame must NOT lose F8!
   nowMs += 1000;
-  containerChanges = []; // naked player
   handlers.buttonEvent({ isDown: true, isRepeating: false, device: 0, code: 66 });
   handlers.buttonEvent({ isDown: true, isRepeating: false, device: 0, code: 17 });
   handlers.update();
   assert.equal(sentEvents.length, 2);
-  assert.equal(sentEvents[1].op, 'open');
-  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents[1].liveWorn)), []);
+  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents[1])), { op: 'open' });
+
+  // 4) Once Studio is open, copyMyEquipment reads live worn via fast getExtraContainerChanges(0x14), skipping non-worn & Ammo
+  vm.runInNewContext(sources.owner, { ctx: { sp, value: { closed: false, token: 't-fast', seq: 1, npcs: [] } } });
+  handlers.browserMessage({ arguments: ['fv-npc-studio', JSON.stringify({ op: 'copyMyEquipment', npcId: 'n1', token: 't-fast' })] });
+  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents.at(-1).liveWorn)), [
+    { desc: '13952:Skyrim.esm', name: 'Steel Armor' },
+    { desc: '13989:Skyrim.esm', name: 'Steel Sword', wornLeft: true },
+  ]);
+
+  // 5) Naked player returns explicit liveWorn: [] via getExtraContainerChanges(0x14)
+  containerChanges = [];
+  handlers.browserMessage({ arguments: ['fv-npc-studio', JSON.stringify({ op: 'copyMyEquipment', npcId: 'n1', token: 't-fast' })] });
+  assert.deepEqual(JSON.parse(JSON.stringify(sentEvents.at(-1).liveWorn)), []);
 });

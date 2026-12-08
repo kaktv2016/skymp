@@ -306,7 +306,7 @@ test('custom 0x7 NPC clones RaceMenu appearance, saves/applies presets, equips c
   assert.equal(f.studio.receive(1, { op: 'previewAnimation', token, npcId: npcView.id, animationId: 'play-lute' }), true);
   assert.equal(f.forms.get(npcView.formId).frostveilNpcPose.anim.event, 'IdleLuteStart');
   assert.equal(f.studio.receive(1, { op: 'applyAnimation', token, npcId: npcView.id, animationId: 'arms-crossed' }), true);
-  assert.equal(f.forms.get(npcView.formId).frostveilNpcPose.anim.event, 'IdleArmsCrossedStart');
+  assert.equal(f.forms.get(npcView.formId).frostveilNpcPose.anim.event, 'OffsetArmsCrossedStart');
 
   // 5. Transform: rotateDelta +30 & faceMe
   const yawBefore = f.lastSnapshot().npcs[0].location.rot[2];
@@ -644,11 +644,13 @@ test('G3.1 zero starter Viking armor on 0x7, live naked Admin clone, post-spawn 
     getAngleX: () => 0, getAngleY: () => 0, getAngleZ: () => yaw,
     stopTranslation() {},
   };
+  const debugAnims = [];
   const poseSp = {
     Actor: { from: () => poseActor },
     Game: { getFormFromFile: () => ({ getFormID: () => 60 }) },
     Cell: { from: () => null }, WorldSpace: { from: v => v },
     TESModPlatform: { moveRefrToPosition: () => { moveCalls++; } },
+    Debug: { sendAnimationEvent: (_actor, ev) => { debugAnims.push(ev); } },
   };
   const poseUpdater = vm.runInNewContext('(function(ctx){' + f.properties.frostveilNpcPose.updateNeighbor + '})', { Date: { now: () => now } });
   const poseState = {};
@@ -685,15 +687,26 @@ test('G3.1 zero starter Viking armor on 0x7, live naked Admin clone, post-spawn 
   assert.equal(verifiedWorn.length, 1, 'Exclusive body slot must deduplicate in liveWorn');
   assert.equal(verifiedWorn[0].name, 'Frostveil Noble Coat', 'Authoritative ESM FULL name must override client preferredName');
 
-  // Switch to a DIFFERENT idle ('arms-crossed') -> 2-step reset sends IdleForceDefaultState first, then IdleArmsCrossedStart after 220ms!
+  // Switch to a DIFFERENT idle ('arms-crossed') -> triple-reset sends OffsetStop + IdleStop + IdleForceDefaultState first, then OffsetArmsCrossedStart after 260ms!
   assert.equal(f.studio.receive(1, { op: 'applyAnimation', token: tok2, npcId: npcView.id, animationId: 'arms-crossed' }), true);
   poseVal = f.forms.get(npcView.formId).frostveilNpcPose;
+  debugAnims.length = 0;
   now = 11300;
   poseUpdater({ value: poseVal, refr: poseRef, sp: poseSp, state: poseState, _model: poseModel });
+  assert.deepEqual(debugAnims, ['OffsetStop', 'IdleStop']);
   assert.equal(poseModel.animation.animEventName, 'IdleForceDefaultState');
   now = 11600;
   poseUpdater({ value: poseVal, refr: poseRef, sp: poseSp, state: poseState, _model: poseModel });
-  assert.equal(poseModel.animation.animEventName, 'IdleArmsCrossedStart');
+  assert.equal(poseModel.animation.animEventName, 'OffsetArmsCrossedStart');
+
+  // Resetting to 'default' (Standing Default) immediately sends triple-reset (OffsetStop + IdleStop + IdleForceDefaultState) so NPC never freezes!
+  assert.equal(f.studio.receive(1, { op: 'applyAnimation', token: tok2, npcId: npcView.id, animationId: 'default' }), true);
+  poseVal = f.forms.get(npcView.formId).frostveilNpcPose;
+  debugAnims.length = 0;
+  now = 11700;
+  poseUpdater({ value: poseVal, refr: poseRef, sp: poseSp, state: poseState, _model: poseModel });
+  assert.deepEqual(debugAnims, ['OffsetStop', 'IdleStop']);
+  assert.equal(poseModel.animation.animEventName, 'IdleForceDefaultState');
 });
 
 test('G3.1 Mod Auto-Catalog & StudioThumbService manifest loading, URL safety, and mod origin filtering', t => {

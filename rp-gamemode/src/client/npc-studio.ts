@@ -39,6 +39,7 @@ export function installNpcStudioClient(ctx: any, source: string) {
   let focused = false;
   let actor = 0;
   let lastToggle = 0;
+  let lastDiagAt = 0;
   let disposed = false;
   let pendingF8 = false;
   let heldF8 = false;
@@ -282,7 +283,7 @@ export function installNpcStudioClient(ctx: any, source: string) {
 
   handles.push(
     sp.on('buttonEvent', (e: any) => {
-      if (e && e.isDown && !e.isRepeating && e.device === 0 && e.code === F8_SCAN_CODE) {
+      if (e && e.isDown && !e.isRepeating && (e.device === 0 || e.device === undefined) && e.code === F8_SCAN_CODE) {
         pendingF8 = true;
       }
     }),
@@ -373,11 +374,12 @@ export function installNpcStudioClient(ctx: any, source: string) {
           close(true);
         } else {
           const isFocused = !!sp.browser.isFocused();
+          const chatCanTransfer = isFocused && sp.storage.__fvChatOpen === true && typeof sp.storage.__fvTransferChatFocus === 'function';
           const isText = !!sp.Ui.isTextInputEnabled();
           const isMenuBlocked = blocked();
           const isDlg = sp.storage.__fvDialogueOpen === true;
           const isConn = !!sp.mpClientPlugin.isConnected();
-          if (!isFocused && !isText && !isMenuBlocked && !isDlg && isConn) {
+          if ((!isFocused || chatCanTransfer) && !isText && !isMenuBlocked && !isDlg && isConn) {
             lastToggle = now;
             let crosshairFormId: number | undefined = undefined;
             try {
@@ -387,22 +389,27 @@ export function installNpcStudioClient(ctx: any, source: string) {
                 if (typeof srvId === 'number' && srvId > 0) crosshairFormId = srvId;
               }
             } catch {}
-            const liveWorn = readLivePlayerWorn();
-            const openMsg: any = { op: 'open' };
-            if (crosshairFormId) openMsg.crosshairFormId = crosshairFormId;
-            if (liveWorn !== undefined) openMsg.liveWorn = liveWorn;
-            ctx.sendEvent(openMsg);
+            // Keep F8 open packet minimal & identical to verified G3.0 payload (no heavy liveWorn read during hotkey tick).
+            ctx.sendEvent(crosshairFormId ? { op: 'open', crosshairFormId } : { op: 'open' });
           } else {
             diag('F8 skipped focus=' + isFocused + ' text=' + isText + ' menu=' + isMenuBlocked + ' dlg=' + isDlg + ' conn=' + isConn);
+            if (isConn && now - lastDiagAt >= 2000) {
+              lastDiagAt = now;
+              try {
+                ctx.sendEvent({ op: 'diagF8', focus: isFocused, text: isText, menu: isMenuBlocked, dlg: isDlg });
+              } catch {}
+            }
           }
         }
       }
 
-      const current = ctx.getMyFormIdInServerFormat();
-      if (shown && (!sp.mpClientPlugin.isConnected() || current !== actor || blocked() || !sp.browser.isFocused())) {
-        close(true);
-      }
-      actor = current;
+      try {
+        const current = ctx.getMyFormIdInServerFormat();
+        if (shown && (!sp.mpClientPlugin.isConnected() || current !== actor || blocked() || !sp.browser.isFocused())) {
+          close(true);
+        }
+        actor = current;
+      } catch {}
     }),
   );
 }

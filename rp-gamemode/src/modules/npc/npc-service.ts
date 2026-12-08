@@ -122,27 +122,41 @@ function updateNpcPose(ctx:any){
  }
  // Server-allowlisted NPC animation / pose trigger (preview & persistent idle).
  // Routes through FormView's ctx._model.animation -> applyAnimation() so SkyMP's
- // 0xff idle hook (allowedIdles) whitelists and plays Idle* events reliably,
- // with a 2-step IdleForceDefaultState transition when switching between active idles.
+ // 0xff idle hook (allowedIdles) whitelists and plays Idle* events reliably.
+ // Triple-reset (OffsetStop + IdleStop + IdleForceDefaultState) cleanly exits both
+ // Offset* poses (e.g. OffsetArmsCrossedStart) and looping Idle*Enter/Start states
+ // so an NPC never gets frozen when switching or resetting animations.
  if(anim&&typeof anim.event==='string'&&typeof anim.id==='string'){
   const animKey=id+':'+anim.id+':'+anim.nonce;
   if(ctx.state.npcAnimKey!==animKey){
    const nowAnim=Date.now();
    const prevAnimId=typeof ctx.state.npcLastAnimId==='string'?ctx.state.npcLastAnimId:'';
-   if(freshPose){
-    ctx.state.npcAnimPendingAt=nowAnim+950;
-   }else if(prevAnimId&&prevAnimId!=='default'&&anim.id!=='default'&&prevAnimId!==anim.id&&ctx.state.npcAnimResetKey!==animKey){
-    ctx.state.npcAnimResetKey=animKey;
-    ctx.state.npcAnimPendingAt=nowAnim+220;
+   const sendReset=()=>{
     try{
-     if(ctx._model&&typeof ctx._model==='object'){
-      const seq=(ctx.state.npcAnimSeq||0)+1;
-      ctx.state.npcAnimSeq=seq;
-      ctx._model.animation={animEventName:'IdleForceDefaultState',numChanges:seq+100000};
-     }else if(sp.Debug&&typeof sp.Debug.sendAnimationEvent==='function'){
-      sp.Debug.sendAnimationEvent(actor,'IdleForceDefaultState');
+     if(sp.Debug&&typeof sp.Debug.sendAnimationEvent==='function'){
+      sp.Debug.sendAnimationEvent(actor,'OffsetStop');
+      sp.Debug.sendAnimationEvent(actor,'IdleStop');
      }
     }catch{}
+    if(ctx._model&&typeof ctx._model==='object'){
+     const seq=(ctx.state.npcAnimSeq||0)+1;
+     ctx.state.npcAnimSeq=seq;
+     ctx._model.animation={animEventName:'IdleForceDefaultState',numChanges:seq+100000};
+    }else if(sp.Debug&&typeof sp.Debug.sendAnimationEvent==='function'){
+     sp.Debug.sendAnimationEvent(actor,'IdleForceDefaultState');
+    }
+   };
+   if(freshPose){
+    ctx.state.npcAnimPendingAt=nowAnim+950;
+   }else if(anim.id==='default'){
+    ctx.state.npcAnimKey=animKey;
+    ctx.state.npcLastAnimId='default';
+    ctx.state.npcAnimPendingAt=0;
+    try{sendReset();}catch(error){ctx.state.npcAnimError=String(error);}
+   }else if(prevAnimId&&prevAnimId!=='default'&&prevAnimId!==anim.id&&ctx.state.npcAnimResetKey!==animKey){
+    ctx.state.npcAnimResetKey=animKey;
+    ctx.state.npcAnimPendingAt=nowAnim+260;
+    try{sendReset();}catch{}
    }else if(!ctx.state.npcAnimPendingAt||nowAnim>=ctx.state.npcAnimPendingAt){
     ctx.state.npcAnimKey=animKey;
     ctx.state.npcLastAnimId=anim.id;

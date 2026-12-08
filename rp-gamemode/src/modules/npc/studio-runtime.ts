@@ -133,7 +133,9 @@ export class NpcStudioRuntime {
       this.pushSnapshot(actor, session, null);
       this.deps.log(`[rp-npc-studio] open actor=${actor.toString(16)} selected=${selectedId ?? 'none'}`);
       return true;
-    } catch {
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.deps.log(`[rp-npc-studio] open error actor=${actor.toString(16)} err=${msg}`);
       return false;
     }
   }
@@ -313,11 +315,29 @@ export class NpcStudioRuntime {
       if (typeof p.op !== 'string') return false;
 
       if (!this.deps.allowed(actor) || !this.deps.npc.isReady) {
-        if (p.op === 'open') {
+        if (p.op === 'diagF8') {
+        const budget = this.consumeRateBudget(actor);
+        if (budget !== 'ok') return false;
+        this.deps.log(
+          `[rp-npc-studio] diagF8 actor=${actor.toString(16)} focus=${!!p.focus} text=${!!p.text} menu=${!!p.menu} dlg=${!!p.dlg}`,
+        );
+        return true;
+      }
+
+      if (p.op === 'open') {
           this.deps.log(`[rp-npc-studio] open rejected actor=${actor.toString(16)} allowed=${this.deps.allowed(actor)} ready=${this.deps.npc.isReady}`);
         }
         this.close(actor);
         return false;
+      }
+
+      if (p.op === 'diagF8') {
+        const budget = this.consumeRateBudget(actor);
+        if (budget !== 'ok') return false;
+        this.deps.log(
+          `[rp-npc-studio] diagF8 actor=${actor.toString(16)} focus=${!!p.focus} text=${!!p.text} menu=${!!p.menu} dlg=${!!p.dlg}`,
+        );
+        return true;
       }
 
       if (p.op === 'open') {
