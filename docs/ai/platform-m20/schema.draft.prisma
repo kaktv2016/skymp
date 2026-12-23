@@ -1,0 +1,528 @@
+// Frostveil Independent Account Platform — M2.0 Prisma 7 Draft Schema
+// Milestone: account-platform-arch-m20 (Revision 1, pinned at 8bfc47fc)
+// Runtime target: PostgreSQL 17/18 + Prisma 7.x (@prisma/adapter-pg + pg)
+// Companion DDL (CITEXT, skymp_profile_id_seq >= 10000, partial unique indexes,
+// CHECK constraints, and least-privilege DB roles) is defined in PRISMA_SCHEMA_SPEC.md.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountStatus {
+  ACTIVE
+  WHITELIST_PENDING
+  SUSPENDED
+  BANNED
+  DELETED
+}
+
+enum ExternalIdentityProvider {
+  DISCORD
+  STEAM
+}
+
+enum MfaCredentialType {
+  TOTP
+  WEBAUTHN
+}
+
+enum AuthClientType {
+  WEB
+  LAUNCHER
+}
+
+enum CharacterStatus {
+  ACTIVE
+  ARCHIVED
+  LOCKED
+}
+
+enum GameSessionStatus {
+  ACTIVE
+  DISCONNECTED
+  SUPERSEDED
+  REVOKED
+  EXPIRED
+}
+
+enum WhitelistStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum ModerationActionType {
+  BAN
+  SUSPEND
+  KICK
+  MUTE
+  WARN
+  FREEZE
+  UNBAN
+  UNMUTE
+  UNFREEZE
+  CURRENCY_ADJ
+  ITEM_ADJ
+}
+
+enum ServerControlCommandType {
+  KICK_SESSION
+  BAN_ACCOUNT
+  REVOKE_SESSION
+  SYNC_ROLES
+  SYNC_MUTES
+  FREEZE_CHARACTER
+}
+
+enum AuditSeverity {
+  INFO
+  WARN
+  HIGH
+  CRITICAL
+}
+
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_PLAYER
+  RESOLVED
+  CLOSED
+}
+
+enum BanAppealStatus {
+  PENDING
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+model Account {
+  id                String        @id @db.Uuid
+  email             String        @unique @db.Citext
+  emailVerifiedAt   DateTime?     @map("email_verified_at") @db.Timestamptz(6)
+  username          String        @unique @db.Citext
+  passwordHash      String?       @map("password_hash")
+  status            AccountStatus @default(WHITELIST_PENDING)
+  mfaEnforced       Boolean       @default(false) @map("mfa_enforced")
+  failedLoginCount  Int           @default(0) @map("failed_login_count")
+  lockedUntil       DateTime?     @map("locked_until") @db.Timestamptz(6)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  emailVerifications    EmailVerification[]
+  passwordResets        PasswordReset[]
+  externalIdentities    ExternalIdentity[]
+  mfaCredentials        MfaCredential[]
+  recoveryCodes         RecoveryCode[]
+  oauthAuthCodes        OAuthAuthCode[]
+  authSessions          AuthSession[]
+  characters            Character[]
+  gameTickets           GameTicket[]
+  gameSessions          GameSession[]
+  accountRoles          AccountRole[]          @relation("AccountRoleTarget")
+  grantedRoles          AccountRole[]          @relation("AccountRoleGrantor")
+  revokedRoles          AccountRole[]          @relation("AccountRoleRevoker")
+  whitelistApplications WhitelistApplication[] @relation("WhitelistApplicant")
+  whitelistReviews      WhitelistApplication[] @relation("WhitelistReviewer")
+  moderationTargets     ModerationAction[]     @relation("ModerationTarget")
+  moderationActors      ModerationAction[]     @relation("ModerationActor")
+  moderationRevokers    ModerationAction[]     @relation("ModerationRevoker")
+  serverCommands        ServerControlCommand[]
+  auditEvents           AuditEvent[]
+  supportTickets        SupportTicket[]        @relation("SupportOwner")
+  assignedTickets       SupportTicket[]        @relation("SupportAssignee")
+  supportMessages       SupportMessage[]
+  banAppeals            BanAppeal[]            @relation("AppealOwner")
+  reviewedAppeals       BanAppeal[]            @relation("AppealReviewer")
+
+  @@map("accounts")
+}
+
+model EmailVerification {
+  id         String    @id @db.Uuid
+  accountId  String    @map("account_id") @db.Uuid
+  email      String    @db.Citext
+  tokenHash  String    @unique @map("token_hash") @db.Char(64)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, expiresAt], map: "idx_email_verifications_account_expires")
+  @@map("email_verifications")
+}
+
+model PasswordReset {
+  id                String    @id @db.Uuid
+  accountId         String    @map("account_id") @db.Uuid
+  tokenHash         String    @unique @map("token_hash") @db.Char(64)
+  requestedIpPrefix String    @map("requested_ip_prefix")
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt        DateTime? @map("consumed_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, expiresAt], map: "idx_password_resets_account_expires")
+  @@map("password_resets")
+}
+
+model ExternalIdentity {
+  id             String                   @id @db.Uuid
+  accountId      String                   @map("account_id") @db.Uuid
+  provider       ExternalIdentityProvider
+  providerUserId String                   @map("provider_user_id")
+  displayLabel   String?                  @map("display_label")
+  linkedAt       DateTime                 @default(now()) @map("linked_at") @db.Timestamptz(6)
+  unlinkedAt     DateTime?                @map("unlinked_at") @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  // Partial unique index in companion DDL: UNIQUE(provider, provider_user_id) WHERE unlinked_at IS NULL
+  @@index([accountId, provider], map: "idx_external_identities_account_provider")
+  @@map("external_identities")
+}
+
+model MfaCredential {
+  id                String            @id @db.Uuid
+  accountId         String            @map("account_id") @db.Uuid
+  type              MfaCredentialType
+  label             String
+  totpSecretEnc     Bytes?            @map("totp_secret_enc")
+  totpKeyId         String?           @map("totp_key_id")
+  lastUsedTimeStep  BigInt?           @map("last_used_time_step")
+  webauthnCredId    String?           @unique @map("webauthn_cred_id")
+  webauthnPublicKey Bytes?            @map("webauthn_public_key")
+  webauthnCounter   BigInt?           @map("webauthn_counter")
+  transports        String[]          @default([])
+  verifiedAt        DateTime?         @map("verified_at") @db.Timestamptz(6)
+  revokedAt         DateTime?         @map("revoked_at") @db.Timestamptz(6)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  // Partial index in companion DDL: INDEX(account_id) WHERE revoked_at IS NULL
+  @@index([accountId], map: "idx_mfa_credentials_account")
+  @@map("mfa_credentials")
+}
+
+model RecoveryCode {
+  id        String    @id @db.Uuid
+  accountId String    @map("account_id") @db.Uuid
+  batchId   String    @map("batch_id") @db.Uuid
+  codeHash  String    @map("code_hash")
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, usedAt], map: "idx_recovery_codes_account_used")
+  @@map("recovery_codes")
+}
+
+model OAuthAuthCode {
+  codeHash            String    @id @map("code_hash") @db.Char(64)
+  accountId           String    @map("account_id") @db.Uuid
+  clientId            String    @map("client_id")
+  redirectUri         String    @map("redirect_uri")
+  codeChallenge       String    @map("code_challenge")
+  codeChallengeMethod String    @default("S256") @map("code_challenge_method")
+  scope               String
+  mfaVerifiedAt       DateTime? @map("mfa_verified_at") @db.Timestamptz(6)
+  issuedTokenFamilyId String?   @map("issued_token_family_id") @db.Uuid
+  expiresAt           DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt          DateTime? @map("consumed_at") @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt], map: "idx_oauth_auth_codes_expires")
+  @@map("oauth_auth_codes")
+}
+
+model AuthSession {
+  id               String         @id @db.Uuid
+  accountId        String         @map("account_id") @db.Uuid
+  clientType       AuthClientType @map("client_type")
+  tokenFamilyId    String         @map("token_family_id") @db.Uuid
+  accessTokenHash  String?        @unique @map("access_token_hash") @db.Char(64)
+  accessExpiresAt  DateTime?      @map("access_expires_at") @db.Timestamptz(6)
+  refreshTokenHash String         @unique @map("refresh_token_hash") @db.Char(64)
+  deviceLabel      String         @map("device_label")
+  ipPrefix         String         @map("ip_prefix")
+  userAgentShort   String         @map("user_agent_short")
+  mfaVerifiedAt    DateTime?      @map("mfa_verified_at") @db.Timestamptz(6)
+  lastReauthAt     DateTime?      @map("last_reauth_at") @db.Timestamptz(6)
+  expiresAt        DateTime       @map("expires_at") @db.Timestamptz(6)
+  rotatedAt        DateTime?      @map("rotated_at") @db.Timestamptz(6)
+  revokedAt        DateTime?      @map("revoked_at") @db.Timestamptz(6)
+  revokeReason     String?        @map("revoke_reason")
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  account     Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  gameTickets GameTicket[]
+
+  @@index([accountId, revokedAt, rotatedAt], map: "idx_auth_sessions_account_active")
+  @@index([tokenFamilyId], map: "idx_auth_sessions_family")
+  @@map("auth_sessions")
+}
+
+model Character {
+  id                 String          @id @db.Uuid
+  accountId          String          @map("account_id") @db.Uuid
+  skympProfileId     Int             @unique @map("skymp_profile_id")
+  slotIndex          Int             @map("slot_index") @db.SmallInt
+  rpName             String          @map("rp_name")
+  status             CharacterStatus @default(ACTIVE)
+  migratedFromLegacy Boolean         @default(false) @map("migrated_from_legacy")
+  legacyFormDesc     String?         @map("legacy_form_desc")
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account           Account            @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  gameTickets       GameTicket[]
+  gameSessions      GameSession[]
+  moderationActions ModerationAction[]
+
+  // Partial unique index in companion DDL: UNIQUE(account_id, slot_index) WHERE status = 'ACTIVE'
+  // CHECK in companion DDL: legacy 1..9999 vs fresh skymp_profile_id_seq >= 10000
+  @@index([accountId], map: "idx_characters_account")
+  @@map("characters")
+}
+
+model GameTicket {
+  id                   String    @id @db.Uuid
+  ticketTokenHash      String    @unique @map("ticket_token_hash") @db.Char(64)
+  accountId            String    @map("account_id") @db.Uuid
+  characterId          String    @map("character_id") @db.Uuid
+  skympProfileId       Int       @map("skymp_profile_id")
+  serverId             String    @map("server_id")
+  popPublicKey         Bytes     @map("pop_public_key")
+  issuedByAuthSessionId String   @map("issued_by_auth_session_id") @db.Uuid
+  issuedAt             DateTime  @default(now()) @map("issued_at") @db.Timestamptz(6)
+  expiresAt            DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt           DateTime? @map("consumed_at") @db.Timestamptz(6)
+  consumedByServerIp   String?   @map("consumed_by_server_ip")
+  redeemAttemptId      String?   @map("redeem_attempt_id") @db.Uuid
+  redeemCacheExpiresAt DateTime? @map("redeem_cache_expires_at") @db.Timestamptz(6)
+  revokedAt            DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  account       Account      @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  character     Character    @relation(fields: [characterId], references: [id], onDelete: Restrict)
+  authSession   AuthSession  @relation(fields: [issuedByAuthSessionId], references: [id], onDelete: Restrict)
+  gameSession   GameSession?
+
+  @@index([accountId, expiresAt], map: "idx_game_tickets_account_expires")
+  @@index([serverId, consumedAt], map: "idx_game_tickets_server_consumed")
+  @@map("game_tickets")
+}
+
+model GameSession {
+  id                 String            @id @db.Uuid
+  ticketId           String            @unique @map("ticket_id") @db.Uuid
+  accountId          String            @map("account_id") @db.Uuid
+  characterId        String            @map("character_id") @db.Uuid
+  skympProfileId     Int               @map("skymp_profile_id")
+  serverId           String            @map("server_id")
+  popPublicKey       Bytes             @map("pop_public_key")
+  clientGuid         String            @map("client_guid")
+  clientIpPrefix     String            @map("client_ip_prefix")
+  status             GameSessionStatus @default(ACTIVE)
+  resumeGen          Int               @default(1) @map("resume_gen")
+  currentResumeHash  String            @unique @map("current_resume_hash") @db.Char(64)
+  previousResumeHash String?           @map("previous_resume_hash") @db.Char(64)
+  previousGraceUntil DateTime?         @map("previous_grace_until") @db.Timestamptz(6)
+  resumeAckedGen     Int               @default(0) @map("resume_acked_gen")
+  startedAt          DateTime          @default(now()) @map("started_at") @db.Timestamptz(6)
+  lastSeenAt         DateTime          @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  endedAt            DateTime?         @map("ended_at") @db.Timestamptz(6)
+  endReason          String?           @map("end_reason")
+
+  ticket          GameTicket             @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  account         Account                @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  character       Character              @relation(fields: [characterId], references: [id], onDelete: Restrict)
+  controlCommands ServerControlCommand[]
+
+  // Partial unique indexes in companion DDL:
+  //   UNIQUE(character_id) WHERE status = 'ACTIVE'
+  //   UNIQUE(account_id)   WHERE status = 'ACTIVE'
+  @@index([serverId, status], map: "idx_game_sessions_server_status")
+  @@map("game_sessions")
+}
+
+model Role {
+  key         String  @id
+  rank        Int     @db.SmallInt
+  requiresMfa Boolean @default(false) @map("requires_mfa")
+  description String
+
+  accountRoles AccountRole[]
+
+  @@map("roles")
+}
+
+model AccountRole {
+  id        String    @id @db.Uuid
+  accountId String    @map("account_id") @db.Uuid
+  roleKey   String    @map("role_key")
+  grantedBy String?   @map("granted_by") @db.Uuid
+  grantedAt DateTime  @default(now()) @map("granted_at") @db.Timestamptz(6)
+  revokedBy String?   @map("revoked_by") @db.Uuid
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  reason    String
+
+  account Account  @relation("AccountRoleTarget", fields: [accountId], references: [id], onDelete: Restrict)
+  role    Role     @relation(fields: [roleKey], references: [key], onDelete: Restrict)
+  grantor Account? @relation("AccountRoleGrantor", fields: [grantedBy], references: [id], onDelete: Restrict)
+  revoker Account? @relation("AccountRoleRevoker", fields: [revokedBy], references: [id], onDelete: Restrict)
+
+  // Partial unique index in companion DDL: UNIQUE(account_id, role_key) WHERE revoked_at IS NULL
+  @@index([accountId, revokedAt], map: "idx_account_roles_account_revoked")
+  @@map("account_roles")
+}
+
+model WhitelistApplication {
+  id           String          @id @db.Uuid
+  accountId    String          @map("account_id") @db.Uuid
+  status       WhitelistStatus @default(PENDING)
+  answersJson  Json            @map("answers_json")
+  reviewedBy   String?         @map("reviewed_by") @db.Uuid
+  reviewedAt   DateTime?       @map("reviewed_at") @db.Timestamptz(6)
+  decisionNote String?         @map("decision_note")
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  account  Account  @relation("WhitelistApplicant", fields: [accountId], references: [id], onDelete: Restrict)
+  reviewer Account? @relation("WhitelistReviewer", fields: [reviewedBy], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt], map: "idx_whitelist_status_created")
+  @@index([accountId], map: "idx_whitelist_account")
+  @@map("whitelist_applications")
+}
+
+model ModerationAction {
+  id                String               @id @db.Uuid
+  targetAccountId   String               @map("target_account_id") @db.Uuid
+  targetCharacterId String?              @map("target_character_id") @db.Uuid
+  actorAccountId    String               @map("actor_account_id") @db.Uuid
+  actionType        ModerationActionType @map("action_type")
+  reason            String
+  evidenceRef       String?              @map("evidence_ref")
+  expiresAt         DateTime?            @map("expires_at") @db.Timestamptz(6)
+  active            Boolean              @default(true)
+  revokedBy         String?              @map("revoked_by") @db.Uuid
+  revokedAt         DateTime?            @map("revoked_at") @db.Timestamptz(6)
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  targetAccount   Account    @relation("ModerationTarget", fields: [targetAccountId], references: [id], onDelete: Restrict)
+  targetCharacter Character? @relation(fields: [targetCharacterId], references: [id], onDelete: Restrict)
+  actorAccount    Account    @relation("ModerationActor", fields: [actorAccountId], references: [id], onDelete: Restrict)
+  revoker         Account?   @relation("ModerationRevoker", fields: [revokedBy], references: [id], onDelete: Restrict)
+  banAppeals      BanAppeal[]
+
+  @@index([targetAccountId, active, actionType], map: "idx_moderation_target_active_type")
+  @@map("moderation_actions")
+}
+
+model ServerControlCommand {
+  id              BigInt                   @id @default(autoincrement())
+  serverId        String                   @map("server_id")
+  commandType     ServerControlCommandType @map("command_type")
+  targetAccountId String                   @map("target_account_id") @db.Uuid
+  targetSessionId String?                  @map("target_session_id") @db.Uuid
+  payloadJson     Json                     @map("payload_json")
+  createdAt       DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  deliveredAt     DateTime?                @map("delivered_at") @db.Timestamptz(6)
+  ackedAt         DateTime?                @map("acked_at") @db.Timestamptz(6)
+
+  targetAccount Account      @relation(fields: [targetAccountId], references: [id], onDelete: Restrict)
+  targetSession GameSession? @relation(fields: [targetSessionId], references: [id], onDelete: Restrict)
+
+  // Partial index in companion DDL: INDEX(server_id, id) WHERE acked_at IS NULL
+  @@index([serverId, ackedAt, id], map: "idx_server_control_server_acked_id")
+  @@map("server_control_commands")
+}
+
+model AuditEvent {
+  id             BigInt        @id @default(autoincrement())
+  occurredAt     DateTime      @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  actorAccountId String?       @map("actor_account_id") @db.Uuid
+  actorRole      String        @map("actor_role")
+  eventType      String        @map("event_type")
+  severity       AuditSeverity @default(INFO)
+  targetType     String        @map("target_type")
+  targetId       String        @map("target_id")
+  ipPrefix       String?       @map("ip_prefix")
+  metadataJson   Json          @map("metadata_json")
+  prevHash       String        @map("prev_hash") @db.Char(64)
+  entryHash      String        @map("entry_hash") @db.Char(64)
+
+  actor Account? @relation(fields: [actorAccountId], references: [id], onDelete: Restrict)
+
+  // Append-only role enforcement in companion DDL: frostveil_app has INSERT, SELECT ONLY
+  @@index([occurredAt], map: "idx_audit_events_occurred")
+  @@index([actorAccountId], map: "idx_audit_events_actor")
+  @@index([eventType], map: "idx_audit_events_type")
+  @@map("audit_events")
+}
+
+model SupportTicket {
+  id              String              @id @db.Uuid
+  accountId       String              @map("account_id") @db.Uuid
+  category        String
+  subject         String
+  status          SupportTicketStatus @default(OPEN)
+  assignedStaffId String?             @map("assigned_staff_id") @db.Uuid
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  closedAt        DateTime?           @map("closed_at") @db.Timestamptz(6)
+
+  account       Account          @relation("SupportOwner", fields: [accountId], references: [id], onDelete: Restrict)
+  assignedStaff Account?         @relation("SupportAssignee", fields: [assignedStaffId], references: [id], onDelete: Restrict)
+  messages      SupportMessage[]
+
+  @@index([accountId, status], map: "idx_support_tickets_account_status")
+  @@index([assignedStaffId], map: "idx_support_tickets_assigned")
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id             String   @id @db.Uuid
+  ticketId       String   @map("ticket_id") @db.Uuid
+  authorAccountId String  @map("author_account_id") @db.Uuid
+  body           String
+  isInternalNote Boolean  @default(false) @map("is_internal_note")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author Account       @relation(fields: [authorAccountId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId, createdAt], map: "idx_support_messages_ticket_created")
+  @@map("support_messages")
+}
+
+model BanAppeal {
+  id                 String          @id @db.Uuid
+  accountId          String          @map("account_id") @db.Uuid
+  moderationActionId String          @map("moderation_action_id") @db.Uuid
+  statement          String
+  status             BanAppealStatus @default(PENDING)
+  reviewedBy         String?         @map("reviewed_by") @db.Uuid
+  reviewedAt         DateTime?       @map("reviewed_at") @db.Timestamptz(6)
+  decisionNote       String?         @map("decision_note")
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  account          Account          @relation("AppealOwner", fields: [accountId], references: [id], onDelete: Restrict)
+  moderationAction ModerationAction @relation(fields: [moderationActionId], references: [id], onDelete: Restrict)
+  reviewer         Account?         @relation("AppealReviewer", fields: [reviewedBy], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt], map: "idx_ban_appeals_status_created")
+  @@index([accountId], map: "idx_ban_appeals_account")
+  @@map("ban_appeals")
+}

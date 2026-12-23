@@ -1,0 +1,2009 @@
+openapi: 3.1.0
+info:
+  title: Frostveil Independent Account Platform API
+  version: 1.0.0-m20-draft
+  description: >-
+    Formal OpenAPI 3.1 contract for the Independent Frostveil Account Platform
+    (M2.0 account-platform-arch-m20 rev 1). All state-changing and security-sensitive
+    requests enforce strict Zod validation (additionalProperties: false), return RFC 9457
+    Problem Details on error, wire rate-limit and CSRF headers explicitly, authenticate
+    game servers via pure HMAC-SHA256 (never transmitting raw server secrets in Bearer
+    headers), and NEVER place secrets, tickets, or session tokens in URL path or query parameters.
+servers:
+  - url: http://127.0.0.1:4100
+    description: Local isolated development and automated test server (M2.1-M2.8)
+  - url: https://auth.frostveil.example
+    description: Future separately authorized HTTPS production endpoint (M9)
+
+tags:
+  - name: Health
+  - name: Auth
+  - name: OAuthPKCE
+  - name: MFA
+  - name: ExternalIdentities
+  - name: SessionsAndCharacters
+  - name: GameTickets
+  - name: ServerAdmission
+  - name: WhitelistAndRBAC
+  - name: ModerationAndAudit
+  - name: Migration
+  - name: SupportAndAppeals
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: OpaqueAccessToken
+      description: Short-lived (15m) opaque Launcher/API access token (fv_at_...) hashed in auth_sessions.access_token_hash.
+    CookieAuth:
+      type: apiKey
+      in: cookie
+      name: __Host-fv_sess
+      description: HttpOnly Secure SameSite=Lax Web Portal session cookie (paired with Origin/Referer and X-CSRF-Token on state-changing requests).
+    ServerHmacAuth:
+      type: apiKey
+      in: header
+      name: X-Frostveil-Signature
+      description: >-
+        Pure HMAC-SHA256 game-server authentication (zero raw Bearer server secret on the wire).
+        Requires headers X-Frostveil-Server-Id, X-Frostveil-Key-Id, X-Frostveil-Timestamp
+        (Unix epoch ms, +/-30000 ms clock skew window), and X-Frostveil-Signature
+        (lowercase hex HMAC-SHA256 using keyId secret over canonical UTF-8 string:
+        serverId + "\n" + keyId + "\n" + METHOD + "\n" + PATH + "\n" + timestampMs +
+        "\n" + (idempotencyKey ?? "") + "\n" + lowercaseHex(SHA256(rawRequestBodyBytes))).
+
+  parameters:
+    CsrfHeader:
+      name: X-CSRF-Token
+      in: header
+      required: false
+      description: Mandatory anti-CSRF token whenever CookieAuth is used on a state-changing request (not required for BearerAuth).
+      schema:
+        type: string
+        minLength: 32
+        maxLength: 128
+    ServerIdHeader:
+      name: X-Frostveil-Server-Id
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-zA-Z0-9._-]{3,64}$'
+    ServerKeyIdHeader:
+      name: X-Frostveil-Key-Id
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-zA-Z0-9._-]{3,64}$'
+    ServerTimestampHeader:
+      name: X-Frostveil-Timestamp
+      in: header
+      required: true
+      description: Unix epoch timestamp in milliseconds (+/-30000 ms allowed skew).
+      schema:
+        type: string
+        pattern: '^[0-9]{13}$'
+    ServerSignatureHeader:
+      name: X-Frostveil-Signature
+      in: header
+      required: true
+      description: Lowercase hex HMAC-SHA256 signature over the canonical server request string.
+      schema:
+        type: string
+        pattern: '^[0-9a-f]{64}$'
+
+  headers:
+    X-RateLimit-Limit:
+      description: Maximum requests allowed in the current rate-limit window.
+      schema:
+        type: integer
+    X-RateLimit-Remaining:
+      description: Remaining requests in the current rate-limit window.
+      schema:
+        type: integer
+    Retry-After:
+      description: Seconds to wait before retrying after HTTP 429 or 503.
+      schema:
+        type: integer
+
+  schemas:
+    ProblemDetails:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code, requestId]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+          description: Stable machine-readable Frostveil error code.
+        detail:
+          type: string
+        requestId:
+          type: string
+          format: uuid
+
+    AccountSummary:
+      type: object
+      additionalProperties: false
+      required: [accountId, username, status, emailVerified, mfaEnabled, roles]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        username:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, WHITELIST_PENDING, SUSPENDED, BANNED, DELETED]
+        emailVerified:
+          type: boolean
+        mfaEnabled:
+          type: boolean
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [owner, admin, moderator, helper, player]
+
+    CharacterRecord:
+      type: object
+      additionalProperties: false
+      required: [characterId, accountId, skympProfileId, slotIndex, rpName, status, migratedFromLegacy]
+      properties:
+        characterId:
+          type: string
+          format: uuid
+        accountId:
+          type: string
+          format: uuid
+        skympProfileId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        slotIndex:
+          type: integer
+          minimum: 1
+        rpName:
+          type: string
+          minLength: 2
+          maxLength: 64
+        status:
+          type: string
+          enum: [ACTIVE, ARCHIVED, LOCKED]
+        migratedFromLegacy:
+          type: boolean
+
+    GameTicketIssueRequest:
+      type: object
+      additionalProperties: false
+      required: [characterId, serverId, popPublicKey]
+      properties:
+        characterId:
+          type: string
+          format: uuid
+        serverId:
+          type: string
+          pattern: '^[a-zA-Z0-9._-]{3,64}$'
+        popPublicKey:
+          type: string
+          description: 32-byte ephemeral Ed25519 public key encoded as 64-char lowercase hex.
+          pattern: '^[0-9a-f]{64}$'
+
+    GameTicketIssueResponse:
+      type: object
+      additionalProperties: false
+      required: [ticketId, ticketToken, serverId, expiresAt]
+      properties:
+        ticketId:
+          type: string
+          format: uuid
+        ticketToken:
+          type: string
+          description: Single-use opaque admission ticket prefixed fv_tkt_.
+        serverId:
+          type: string
+          pattern: '^[a-zA-Z0-9._-]{3,64}$'
+        expiresAt:
+          type: string
+          format: date-time
+
+    TicketRedeemRequest:
+      type: object
+      additionalProperties: false
+      required: [ticketId, ticketToken, serverId, clientIp, clientGuid, serverNonce, cliEphPub, srvEphPub, popSignature]
+      properties:
+        ticketId:
+          type: string
+          format: uuid
+        ticketToken:
+          type: string
+        serverId:
+          type: string
+          pattern: '^[a-zA-Z0-9._-]{3,64}$'
+        clientIp:
+          type: string
+        clientGuid:
+          type: string
+        serverNonce:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        cliEphPub:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        srvEphPub:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        popSignature:
+          type: string
+          pattern: '^[0-9a-f]{128}$'
+
+    TicketRedeemResponse:
+      type: object
+      additionalProperties: false
+      required: [sessionId, accountId, characterId, skympProfileId, roles, activeMutes, resumeToken, resumeGen]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        accountId:
+          type: string
+          format: uuid
+        characterId:
+          type: string
+          format: uuid
+        skympProfileId:
+          type: integer
+          minimum: 1
+        roles:
+          type: array
+          items:
+            type: string
+        activeMutes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [actionId, reason, expiresAt]
+            properties:
+              actionId:
+                type: string
+                format: uuid
+              reason:
+                type: string
+              expiresAt:
+                type: [string, 'null']
+                format: date-time
+        resumeToken:
+          type: string
+          description: Volatile RAM-only resume secret prefixed fv_rsm_.
+        resumeGen:
+          type: integer
+          minimum: 1
+        supersededSessionId:
+          type: [string, 'null']
+          format: uuid
+
+    GameSessionResumeRequest:
+      type: object
+      additionalProperties: false
+      required: [sessionId, resumeToken, serverId, clientIp, clientGuid, serverNonce, cliEphPub, srvEphPub, popSignature]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        resumeToken:
+          type: string
+        serverId:
+          type: string
+          pattern: '^[a-zA-Z0-9._-]{3,64}$'
+        clientIp:
+          type: string
+        clientGuid:
+          type: string
+        serverNonce:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        cliEphPub:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        srvEphPub:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        popSignature:
+          type: string
+          pattern: '^[0-9a-f]{128}$'
+
+    GameSessionResumeResponse:
+      type: object
+      additionalProperties: false
+      required: [sessionId, resumeGen, rotatedResumeToken, roles, activeMutes]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        resumeGen:
+          type: integer
+          minimum: 2
+        rotatedResumeToken:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        activeMutes:
+          type: array
+          items:
+            type: object
+
+    ServerHeartbeatRequest:
+      type: object
+      additionalProperties: false
+      required: [onlineSessionIds, ackedCommandIds, serverTickP95Ms]
+      properties:
+        onlineSessionIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        ackedCommandIds:
+          type: array
+          items:
+            type: string
+        serverTickP95Ms:
+          type: number
+          minimum: 0
+
+    ServerHeartbeatResponse:
+      type: object
+      additionalProperties: false
+      required: [serverTime, pendingCommands]
+      properties:
+        serverTime:
+          type: string
+          format: date-time
+        pendingCommands:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [commandId, commandType, targetAccountId, payload]
+            properties:
+              commandId:
+                type: string
+              commandType:
+                type: string
+                enum: [KICK_SESSION, BAN_ACCOUNT, REVOKE_SESSION, SYNC_ROLES, SYNC_MUTES, FREEZE_CHARACTER]
+              targetAccountId:
+                type: string
+                format: uuid
+              targetSessionId:
+                type: [string, 'null']
+                format: uuid
+              payload:
+                type: object
+
+    LegacyMigrationManifestRequest:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, serverId, createdAt, approvedByOwnerAccountId, manifestSha256, entries]
+      properties:
+        schemaVersion:
+          type: integer
+          const: 1
+        serverId:
+          type: string
+          pattern: '^[a-zA-Z0-9._-]{3,64}$'
+        createdAt:
+          type: string
+          format: date-time
+        approvedByOwnerAccountId:
+          type: string
+          format: uuid
+        manifestSha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        entries:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [legacyProfileId, expectedChangeFormFile, expectedFormDesc, expectedEconomyJournalHash, targetAccountId, targetSlotIndex, targetRpName, reason]
+            properties:
+              legacyProfileId:
+                type: integer
+                minimum: 1
+                maximum: 9999
+              expectedChangeFormFile:
+                type: string
+                pattern: '^[0-9a-zA-Z_-]+(\.[0-9a-zA-Z_-]+)*\.json$'
+              expectedFormDesc:
+                type: string
+                minLength: 1
+                maxLength: 64
+              expectedEconomyJournalHash:
+                type: [string, 'null']
+                pattern: '^[0-9a-f]{64}$'
+              targetAccountId:
+                type: string
+                format: uuid
+              targetSlotIndex:
+                type: integer
+                minimum: 1
+                maximum: 10
+              targetRpName:
+                type: string
+                minLength: 2
+                maxLength: 64
+              reason:
+                type: string
+                minLength: 5
+                maxLength: 256
+
+  responses:
+    ProblemError:
+      description: RFC 9457 Problem Details error response (zero secrets or stack traces).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    RateLimitError:
+      description: Rate limit exceeded (HTTP 429) with explicit Retry-After and rate-limit headers.
+      headers:
+        X-RateLimit-Limit:
+          $ref: '#/components/headers/X-RateLimit-Limit'
+        X-RateLimit-Remaining:
+          $ref: '#/components/headers/X-RateLimit-Remaining'
+        Retry-After:
+          $ref: '#/components/headers/Retry-After'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    ServiceUnavailableError:
+      description: Temporary upstream/DB outage (HTTP 503, fail-closed).
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/Retry-After'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+paths:
+  /v1/health/live:
+    get:
+      tags: [Health]
+      summary: Liveness probe (zero secret/version disclosure)
+      responses:
+        '200':
+          description: Process alive
+
+  /v1/health/ready:
+    get:
+      tags: [Health]
+      summary: Readiness probe verifying PostgreSQL connectivity
+      responses:
+        '200':
+          description: Ready
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+
+  /v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new Frostveil Account (Argon2id + email verification)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, username, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                username:
+                  type: string
+                  minLength: 3
+                  maxLength: 32
+                password:
+                  type: string
+                  minLength: 12
+                  maxLength: 128
+      responses:
+        '201':
+          description: Account registered; verification email queued
+        '400':
+          $ref: '#/components/responses/ProblemError'
+        '409':
+          $ref: '#/components/responses/ProblemError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /v1/auth/verify-email:
+    post:
+      tags: [Auth]
+      summary: Consume single-use 24h email verification token in POST body
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [verificationToken]
+              properties:
+                verificationToken:
+                  type: string
+      responses:
+        '200':
+          description: Email verified
+        '400':
+          $ref: '#/components/responses/ProblemError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: First-party email/username + Argon2id password login (generic failure response)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [identifier, password]
+              properties:
+                identifier:
+                  type: string
+                password:
+                  type: string
+                  minLength: 12
+                  maxLength: 128
+      responses:
+        '200':
+          description: Authenticated or returns short-lived (5m) single-use mfaChallengeToken
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /v1/auth/logout:
+    post:
+      tags: [Auth]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Revoke current auth session
+      responses:
+        '204':
+          description: Logged out
+        '401':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Atomically rotate refresh token (insert new AuthSession row, mark old rotated_at); reuse revokes entire token_family_id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [refreshToken]
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: New access token and rotated refresh token issued
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /v1/auth/password-reset/request:
+    post:
+      tags: [Auth]
+      summary: Request 30m single-use password reset (generic 202 response prevents account enumeration)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '202':
+          description: Request accepted
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /v1/auth/password-reset/confirm:
+    post:
+      tags: [Auth]
+      summary: Confirm reset token, set Argon2id password, revoke all auth and game sessions, retain Staff MFA
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [resetToken, newPassword]
+              properties:
+                resetToken:
+                  type: string
+                newPassword:
+                  type: string
+                  minLength: 12
+                  maxLength: 128
+      responses:
+        '200':
+          description: Password reset completed and sessions revoked
+        '400':
+          $ref: '#/components/responses/ProblemError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /v1/auth/reauth:
+    post:
+      tags: [Auth]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Refresh recent re-authentication / MFA step-up timestamp (15m window)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                password:
+                  type: string
+                  minLength: 12
+                  maxLength: 128
+                totpCode:
+                  type: string
+                  pattern: '^[0-9]{6}$'
+                webauthnAssertion:
+                  type: object
+      responses:
+        '200':
+          description: Re-authentication confirmed
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /v1/oauth/authorize:
+    get:
+      tags: [OAuthPKCE]
+      security:
+        - CookieAuth: []
+      summary: RFC 8252 + OAuth 2.1 authorization endpoint (loopback 127.0.0.1 + S256 PKCE only)
+      parameters:
+        - name: response_type
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [code]
+        - name: client_id
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [frostveil-launcher]
+        - name: redirect_uri
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^http://127\.0\.0\.1:[0-9]{1,5}/oauth/callback$'
+        - name: code_challenge
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 43
+            maxLength: 128
+        - name: code_challenge_method
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [S256]
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 32
+        - name: scope
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to validated 127.0.0.1 callback with code, state, and iss
+        '400':
+          $ref: '#/components/responses/ProblemError'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/oauth/token:
+    post:
+      tags: [OAuthPKCE]
+      summary: Exchange single-use 60s PKCE authorization code for Launcher access and refresh tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [grant_type, client_id, code, code_verifier, redirect_uri]
+              properties:
+                grant_type:
+                  type: string
+                  enum: [authorization_code]
+                client_id:
+                  type: string
+                  enum: [frostveil-launcher]
+                code:
+                  type: string
+                code_verifier:
+                  type: string
+                  minLength: 43
+                  maxLength: 128
+                redirect_uri:
+                  type: string
+      responses:
+        '200':
+          description: Tokens issued
+        '400':
+          $ref: '#/components/responses/ProblemError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /v1/oauth/revoke:
+    post:
+      tags: [OAuthPKCE]
+      summary: Revoke Launcher refresh token and associated token family
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [refreshToken]
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: Token revoked
+        '400':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/mfa/totp/enroll:
+    post:
+      tags: [MFA]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Begin RFC 6238 TOTP enrollment (requires 15m re-auth)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [label]
+              properties:
+                label:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+      responses:
+        '200':
+          description: Provisioning URI and pending credential ID
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/mfa/totp/verify:
+    post:
+      tags: [MFA]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Confirm TOTP enrollment with first valid 6-digit code and issue 10 single-use recovery codes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [credentialId, totpCode]
+              properties:
+                credentialId:
+                  type: string
+                  format: uuid
+                totpCode:
+                  type: string
+                  pattern: '^[0-9]{6}$'
+      responses:
+        '200':
+          description: TOTP activated and 10 recovery codes returned once
+        '400':
+          $ref: '#/components/responses/ProblemError'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /v1/mfa/webauthn/register/options:
+    post:
+      tags: [MFA]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Generate SimpleWebAuthn v14 passkey registration challenge (requires 15m re-auth)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [label]
+              properties:
+                label:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+      responses:
+        '200':
+          description: WebAuthn registration options
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/mfa/webauthn/register/verify:
+    post:
+      tags: [MFA]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Verify WebAuthn passkey attestation and store public key credential
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [challengeId, label, attestationResponse]
+              properties:
+                challengeId:
+                  type: string
+                  format: uuid
+                label:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                attestationResponse:
+                  type: object
+      responses:
+        '200':
+          description: Passkey enrolled
+        '400':
+          $ref: '#/components/responses/ProblemError'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/mfa/challenge/verify:
+    post:
+      tags: [MFA]
+      summary: Complete pending login MFA challenge bound to single-use 5m mfaChallengeToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [mfaChallengeToken, method]
+              properties:
+                mfaChallengeToken:
+                  type: string
+                  description: Single-use 5m challenge token issued by POST /v1/auth/login.
+                method:
+                  type: string
+                  enum: [totp, webauthn, recovery_code]
+                totpCode:
+                  type: string
+                  pattern: '^[0-9]{6}$'
+                recoveryCode:
+                  type: string
+                  minLength: 8
+                  maxLength: 32
+                webauthnAssertion:
+                  type: object
+      responses:
+        '200':
+          description: MFA challenge passed; authenticated session issued
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /v1/mfa/recovery-codes/regenerate:
+    post:
+      tags: [MFA]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Replace recovery code batch (requires 15m MFA step-up)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [confirm]
+              properties:
+                confirm:
+                  type: boolean
+                  const: true
+      responses:
+        '200':
+          description: New 10-code batch returned once
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/mfa/credentials/{credentialId}:
+    delete:
+      tags: [MFA]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+        - name: credentialId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      summary: Revoke MFA credential (requires 15m MFA step-up; blocked if last MFA credential on a staff account)
+      responses:
+        '204':
+          description: Credential revoked
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+        '409':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/external-identities:
+    get:
+      tags: [ExternalIdentities]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      summary: List linked external identities for the authenticated account
+      responses:
+        '200':
+          description: Linked identities list
+        '401':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/external-identities/{provider}/start:
+    post:
+      tags: [ExternalIdentities]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [discord, steam]
+      summary: Start Discord OAuth2 or Steam OpenID link flow (requires 15m re-auth; zero email auto-merge)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                returnTo:
+                  type: string
+                  pattern: '^/[a-zA-Z0-9/_-]{0,128}$'
+      responses:
+        '200':
+          description: Redirect URL with signed state
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/external-identities/{provider}/callback:
+    get:
+      tags: [ExternalIdentities]
+      security:
+        - CookieAuth: []
+      summary: Complete Discord OAuth2 or Steam OpenID 2.0 callback (rejects 409 if provider user ID is already linked)
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [discord, steam]
+        - name: code
+          in: query
+          required: false
+          description: Discord OAuth2 authorization code.
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: true
+          description: Signed CSRF/link state token bound to active user session.
+          schema:
+            type: string
+        - name: openid.ns
+          in: query
+          required: false
+          description: Steam OpenID 2.0 namespace parameter (validated strictly on check_authentication).
+          schema:
+            type: string
+        - name: openid.mode
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [id_res, cancel]
+        - name: openid.claimed_id
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: openid.identity
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: openid.return_to
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: openid.response_nonce
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: openid.assoc_handle
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: openid.signed
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: openid.sig
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect back to Player Portal security page
+        '400':
+          $ref: '#/components/responses/ProblemError'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '409':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/external-identities/{provider}:
+    delete:
+      tags: [ExternalIdentities]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [discord, steam]
+      summary: Unlink external identity (requires 15m re-auth; blocked if no verified password exists)
+      responses:
+        '204':
+          description: Unlinked
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+        '409':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/sessions:
+    get:
+      tags: [SessionsAndCharacters]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      summary: List active (non-rotated, non-revoked) Web and Launcher sessions for authenticated account
+      responses:
+        '200':
+          description: Active sessions list
+        '401':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/sessions/{sessionId}:
+    delete:
+      tags: [SessionsAndCharacters]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      summary: Revoke a specific session token_family_id owned by authenticated account
+      responses:
+        '204':
+          description: Session family revoked
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '404':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/sessions/revoke-others:
+    post:
+      tags: [SessionsAndCharacters]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Revoke all other auth session families for authenticated account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [confirm]
+              properties:
+                confirm:
+                  type: boolean
+                  const: true
+      responses:
+        '204':
+          description: Other sessions revoked
+        '401':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/characters:
+    get:
+      tags: [SessionsAndCharacters]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      summary: List characters owned by authenticated account
+      responses:
+        '200':
+          description: Owned characters
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CharacterRecord'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+    post:
+      tags: [SessionsAndCharacters]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Create a new character drawing skympProfileId from skymp_profile_id_seq (>= 10000)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [rpName]
+              properties:
+                rpName:
+                  type: string
+                  minLength: 2
+                  maxLength: 64
+      responses:
+        '201':
+          description: Character created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CharacterRecord'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '409':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/game-tickets:
+    post:
+      tags: [GameTickets]
+      security:
+        - BearerAuth: []
+      summary: Issue PoP-bound single-use JIT game admission ticket (180s default TTL) right before SKSE spawn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GameTicketIssueRequest'
+      responses:
+        '201':
+          description: Ticket issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameTicketIssueResponse'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /v1/tickets/redeem:
+    post:
+      tags: [ServerAdmission]
+      security:
+        - ServerHmacAuth: []
+      summary: Atomically redeem single-use admission ticket with Ed25519 PoP proof (game server HMAC only)
+      parameters:
+        - $ref: '#/components/parameters/ServerIdHeader'
+        - $ref: '#/components/parameters/ServerKeyIdHeader'
+        - $ref: '#/components/parameters/ServerTimestampHeader'
+        - $ref: '#/components/parameters/ServerSignatureHeader'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Per-attempt redeemAttemptId UUID enabling stateless 15s lost-response re-mint while resume_acked_gen = 0.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketRedeemRequest'
+      responses:
+        '200':
+          description: Ticket atomically redeemed and game session created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketRedeemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+        '409':
+          $ref: '#/components/responses/ProblemError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+
+  /v1/game-sessions/resume:
+    post:
+      tags: [ServerAdmission]
+      security:
+        - ServerHmacAuth: []
+      summary: Verify and rotate RAM-only resume token on ACTIVE or <=120s CLIENT_DISCONNECT session (20s unacked dual-slot grace, 12h max lifetime)
+      parameters:
+        - $ref: '#/components/parameters/ServerIdHeader'
+        - $ref: '#/components/parameters/ServerKeyIdHeader'
+        - $ref: '#/components/parameters/ServerTimestampHeader'
+        - $ref: '#/components/parameters/ServerSignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GameSessionResumeRequest'
+      responses:
+        '200':
+          description: Resume verified, status restored to ACTIVE, and rotated token returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameSessionResumeResponse'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+
+  /v1/game-sessions/{sessionId}/ack:
+    post:
+      tags: [ServerAdmission]
+      security:
+        - ServerHmacAuth: []
+      summary: Record authenticated client frostveilSessionAck so prior resume grace window closes immediately
+      parameters:
+        - $ref: '#/components/parameters/ServerIdHeader'
+        - $ref: '#/components/parameters/ServerKeyIdHeader'
+        - $ref: '#/components/parameters/ServerTimestampHeader'
+        - $ref: '#/components/parameters/ServerSignatureHeader'
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [resumeGen]
+              properties:
+                resumeGen:
+                  type: integer
+                  minimum: 1
+      responses:
+        '204':
+          description: Generation acknowledged
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '404':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/game-sessions/{sessionId}/end:
+    post:
+      tags: [ServerAdmission]
+      security:
+        - ServerHmacAuth: []
+      summary: Transition game session to DISCONNECTED (resumable <=120s on CLIENT_DISCONNECT) or terminal state
+      parameters:
+        - $ref: '#/components/parameters/ServerIdHeader'
+        - $ref: '#/components/parameters/ServerKeyIdHeader'
+        - $ref: '#/components/parameters/ServerTimestampHeader'
+        - $ref: '#/components/parameters/ServerSignatureHeader'
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  enum: [CLIENT_DISCONNECT, SUPERSEDED, KICKED, BANNED, SLOT_REUSED_ABORT, SERVER_SHUTDOWN]
+      responses:
+        '204':
+          description: Session transitioned
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '404':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/servers/{serverId}/heartbeat:
+    post:
+      tags: [ServerAdmission]
+      security:
+        - ServerHmacAuth: []
+      summary: Outbound 5s game-server heartbeat returning pending kick/ban/role/mute commands and expiring stale >120s ACTIVE sessions
+      parameters:
+        - $ref: '#/components/parameters/ServerIdHeader'
+        - $ref: '#/components/parameters/ServerKeyIdHeader'
+        - $ref: '#/components/parameters/ServerTimestampHeader'
+        - $ref: '#/components/parameters/ServerSignatureHeader'
+        - name: serverId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-zA-Z0-9._-]{3,64}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerHeartbeatRequest'
+      responses:
+        '200':
+          description: Heartbeat acknowledged with pending control commands
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerHeartbeatResponse'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+
+  /v1/whitelist/applications:
+    post:
+      tags: [WhitelistAndRBAC]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Submit Closed Alpha whitelist application
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [rpBackground, agreedToRules]
+              properties:
+                rpBackground:
+                  type: string
+                  minLength: 30
+                  maxLength: 4000
+                characterConcept:
+                  type: string
+                  maxLength: 2000
+                agreedToRules:
+                  type: boolean
+                  const: true
+      responses:
+        '201':
+          description: Application submitted
+        '400':
+          $ref: '#/components/responses/ProblemError'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '409':
+          $ref: '#/components/responses/ProblemError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /v1/whitelist/applications/me:
+    get:
+      tags: [WhitelistAndRBAC]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      summary: View authenticated user's whitelist application status
+      responses:
+        '200':
+          description: Whitelist status
+        '401':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/staff/whitelist:
+    get:
+      tags: [WhitelistAndRBAC]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      summary: List whitelist queue (moderator/admin/owner + Staff MFA required)
+      responses:
+        '200':
+          description: Whitelist applications list
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/staff/whitelist/{applicationId}/decision:
+    post:
+      tags: [WhitelistAndRBAC]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+        - name: applicationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      summary: Approve or reject whitelist application with mandatory audit event
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision, decisionNote]
+              properties:
+                decision:
+                  type: string
+                  enum: [APPROVED, REJECTED]
+                decisionNote:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+      responses:
+        '200':
+          description: Decision recorded
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+        '404':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/staff/roles/grant:
+    post:
+      tags: [WhitelistAndRBAC]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Grant role (strict rank hierarchy + 15m MFA step-up + SYNC_ROLES enqueue + audit)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [targetAccountId, roleKey, reason]
+              properties:
+                targetAccountId:
+                  type: string
+                  format: uuid
+                roleKey:
+                  type: string
+                  enum: [owner, admin, moderator, helper, player]
+                reason:
+                  type: string
+                  minLength: 5
+                  maxLength: 500
+      responses:
+        '200':
+          description: Role granted
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+        '409':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/staff/roles/revoke:
+    post:
+      tags: [WhitelistAndRBAC]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Revoke role (strict rank hierarchy + last-owner guard + 15m MFA step-up + SYNC_ROLES enqueue + audit)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [targetAccountId, roleKey, reason]
+              properties:
+                targetAccountId:
+                  type: string
+                  format: uuid
+                roleKey:
+                  type: string
+                  enum: [owner, admin, moderator, helper, player]
+                reason:
+                  type: string
+                  minLength: 5
+                  maxLength: 500
+      responses:
+        '200':
+          description: Role revoked
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+        '409':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/staff/moderation/actions:
+    post:
+      tags: [ModerationAndAudit]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Execute audited ban/suspend/kick/mute/warn/freeze/unban/adjustment + control-plane command
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [targetAccountId, actionType, reason]
+              properties:
+                targetAccountId:
+                  type: string
+                  format: uuid
+                targetCharacterId:
+                  type: [string, 'null']
+                  format: uuid
+                actionType:
+                  type: string
+                  enum: [BAN, SUSPEND, KICK, MUTE, WARN, FREEZE, UNBAN, UNMUTE, UNFREEZE, CURRENCY_ADJ, ITEM_ADJ]
+                reason:
+                  type: string
+                  minLength: 5
+                  maxLength: 1000
+                evidenceRef:
+                  type: [string, 'null']
+                  maxLength: 500
+                expiresAt:
+                  type: [string, 'null']
+                  format: date-time
+      responses:
+        '201':
+          description: Moderation action recorded and control command queued
+        '400':
+          $ref: '#/components/responses/ProblemError'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/staff/audit-events:
+    get:
+      tags: [ModerationAndAudit]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      summary: Query tamper-evident audit_events (admin/owner + Staff MFA required)
+      responses:
+        '200':
+          description: Audit events page
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/staff/migration/dry-run:
+    post:
+      tags: [Migration]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Validate legacy-migration-manifest.json without mutating DB or world data (owner + 15m MFA step-up)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegacyMigrationManifestRequest'
+      responses:
+        '200':
+          description: Dry-run validation report
+        '400':
+          $ref: '#/components/responses/ProblemError'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+        '409':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/staff/migration/apply:
+    post:
+      tags: [Migration]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Atomically import verified legacy profile mappings into characters table (owner + 15m MFA step-up)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegacyMigrationManifestRequest'
+      responses:
+        '200':
+          description: Migration receipt recorded in audit_events
+        '400':
+          $ref: '#/components/responses/ProblemError'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+        '409':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/support/tickets:
+    get:
+      tags: [SupportAndAppeals]
+      security:
+        - CookieAuth: []
+      summary: List support tickets owned by authenticated player
+      responses:
+        '200':
+          description: Owned tickets list
+        '401':
+          $ref: '#/components/responses/ProblemError'
+    post:
+      tags: [SupportAndAppeals]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Open a support ticket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [category, subject, body]
+              properties:
+                category:
+                  type: string
+                  enum: [ACCOUNT, TECHNICAL, RULE_REPORT, OTHER]
+                subject:
+                  type: string
+                  minLength: 4
+                  maxLength: 140
+                body:
+                  type: string
+                  minLength: 10
+                  maxLength: 4000
+      responses:
+        '201':
+          description: Ticket created
+        '400':
+          $ref: '#/components/responses/ProblemError'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /v1/support/tickets/{ticketId}:
+    get:
+      tags: [SupportAndAppeals]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      summary: Read owned support ticket and public messages (BOLA enforced; is_internal_note stripped)
+      responses:
+        '200':
+          description: Ticket details and non-internal messages
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+        '404':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/support/tickets/{ticketId}/messages:
+    post:
+      tags: [SupportAndAppeals]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      summary: Append player message to owned support ticket (BOLA enforced)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [body]
+              properties:
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 4000
+      responses:
+        '201':
+          description: Message posted
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+        '404':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/appeals:
+    post:
+      tags: [SupportAndAppeals]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Submit ban appeal for an active ban owned by authenticated account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [moderationActionId, statement]
+              properties:
+                moderationActionId:
+                  type: string
+                  format: uuid
+                statement:
+                  type: string
+                  minLength: 20
+                  maxLength: 4000
+      responses:
+        '201':
+          description: Appeal submitted
+        '400':
+          $ref: '#/components/responses/ProblemError'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+        '409':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/staff/support/tickets:
+    get:
+      tags: [SupportAndAppeals]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      summary: Staff support ticket queue (helper+ with Staff MFA)
+      responses:
+        '200':
+          description: Staff support queue
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/staff/appeals/{appealId}/decision:
+    post:
+      tags: [SupportAndAppeals]
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+        - name: appealId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      summary: Decide ban appeal (admin/owner + 15m MFA step-up for unban + audit)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision, decisionNote]
+              properties:
+                decision:
+                  type: string
+                  enum: [APPROVED, REJECTED]
+                decisionNote:
+                  type: string
+                  minLength: 5
+                  maxLength: 1000
+      responses:
+        '200':
+          description: Appeal decision recorded
+        '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+        '404':
+          $ref: '#/components/responses/ProblemError'
