@@ -3,9 +3,9 @@
 ```json
 {
   "schema": 1,
-  "milestone": "account-platform-arch-m20",
+  "milestone": "account-platform-core-m21",
   "revision": 1,
-  "approvedCommit": "8bfc47fcd45ffd2d310ba4928543ab0bf29bc244",
-  "status": "ACCEPTED"
+  "approvedCommit": "50c22fc3f116ee415428b0d6ad0526b35ab06ef0",
+  "status": "APPROVED"
 }
 ```
